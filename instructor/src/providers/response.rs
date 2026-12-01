@@ -154,7 +154,7 @@ pub(super) fn candidate<'a>(raw: &'a Value, key: &str) -> Result<&'a Value, Erro
     }
 }
 
-fn single_call<'a>(
+pub(crate) fn single_call<'a>(
     mut calls: impl Iterator<Item = &'a Value>,
     name: &str,
     argument_key: &str,
