@@ -260,6 +260,110 @@ async fn namespaced_functions_cannot_impersonate_top_level_rust_tools() {
 }
 
 #[tokio::test]
+async fn conversation_reask_sends_only_new_feedback() {
+    let mut server = Server::new_async().await;
+    let client =
+        Client::new(route(&server, Provider::OpenAI, "model").with_mode(Mode::ResponsesTools))
+            .unwrap();
+    let invalid = json!({"type":"message","content":[{"type":"output_text","text":"{}"}]});
+    let first = reply(&mut server, json!([invalid])).await;
+    let second = reply(&mut server, json!([call("b", "Ticket", "{}")])).await;
+    let third = reply(&mut server, json!([answer()])).await;
+    let req = Request::new("Flag")
+        .option("conversation", "conv_1")
+        .option("store", true)
+        .max_retries(2);
+    assert_eq!(
+        client.create::<Ticket>(req).await.unwrap().priority,
+        Priority::NeedsReview
+    );
+    let sent = |body: mpsc::Receiver<Value>| {
+        let mut body = body.try_recv().unwrap();
+        assert_eq!(body["conversation"], "conv_1");
+        assert_eq!(body["input"].as_array().unwrap().len(), 1);
+        body["input"][0].take()
+    };
+    assert_eq!(sent(first), json!({"role":"user","content":"Flag"}));
+    let message = sent(second);
+    assert_eq!(message["role"], "user");
+    assert!(message["content"].as_str().unwrap().contains("priority"));
+    let result = sent(third);
+    assert_eq!(result["type"], "function_call_output");
+    assert_eq!(result["call_id"], "call_b");
+    assert!(result["output"].as_str().unwrap().contains("priority"));
+}
+
+#[tokio::test]
+async fn conversation_queries_are_fresh_even_with_local_cache() {
+    let mut server = Server::new_async().await;
+    let client = Client::new(route(&server, Provider::OpenAI, "model"))
+        .unwrap()
+        .with_cache(10);
+    for (prompt, priority) in [
+        ("Current priority?", Priority::Routine),
+        ("Flag for review", Priority::NeedsReview),
+        ("Current priority?", Priority::NeedsReview),
+    ] {
+        let mut message = answer();
+        message["content"][0]["text"] = json!({"priority":priority}).to_string().into();
+        let request = reply(&mut server, json!([message])).await;
+        let req = Request::new(prompt).option("conversation", json!({"id":"conv_1"}));
+        let result = client.create_with_metadata::<Ticket>(req).await.unwrap();
+        assert_eq!(result.value.priority, priority);
+        assert_eq!(result.attempts, 1);
+        assert_eq!(request.try_recv().unwrap()["input"][0]["content"], prompt);
+    }
+}
+
+#[tokio::test]
+async fn completed_conversation_stream_retries_with_correlated_feedback() {
+    let mut server = Server::new_async().await;
+    let client =
+        Client::new(route(&server, Provider::OpenAI, "model").with_mode(Mode::Tools)).unwrap();
+    let first = endpoint(&mut server, "text/event-stream")
+        .with_body(output_events(&json!([call("a", "Ticket", "{}")])))
+        .create_async()
+        .await;
+    let retry = endpoint(&mut server, "text/event-stream")
+        .match_request(|req| {
+            let raw: Value = serde_json::from_slice(req.body().unwrap()).unwrap();
+            let input = raw["input"].as_array().unwrap();
+            input.len() == 1
+                && input[0]["type"] == "function_call_output"
+                && input[0]["call_id"] == "call_a"
+                && input[0]["output"].as_str().unwrap().contains("priority")
+        })
+        .with_body(output_events(&json!([call("b", "Ticket", TICKET)])))
+        .create_async()
+        .await;
+    let req = Request::new("Flag").option("conversation", "conv_1");
+    let mut stream = client.create_partial::<Ticket>(req).await.unwrap();
+    assert!(
+        matches!(stream.try_next().await.unwrap(),Some(PartialEvent::Complete(t)) if t.priority == Priority::NeedsReview)
+    );
+    first.assert_async().await;
+    retry.assert_async().await;
+}
+
+#[tokio::test]
+async fn early_conversation_parse_error_leaves_recovery_to_the_caller() {
+    let mut server = Server::new_async().await;
+    let client = Client::new(route(&server, Provider::OpenAI, "model")).unwrap();
+    let delta = json!({"type":"response.output_text.delta","delta":r#"{"tasks":[{}"#});
+    let turn = endpoint(&mut server, "text/event-stream")
+        .with_body(frame(&delta))
+        .expect(1)
+        .create_async()
+        .await;
+    let req = Request::new("List tickets").option("conversation", "conv_1");
+    assert!(matches!(
+        client.create_iterable::<Ticket>(req).await,
+        Err(Error::Parse(_))
+    ));
+    turn.assert_async().await;
+}
+
+#[tokio::test]
 async fn parallel_reask_replays_reasoning_and_resolves_each_call_in_order() {
     for (provider, model) in ROUTES {
         for mode in [Mode::JsonSchema, Mode::Tools] {

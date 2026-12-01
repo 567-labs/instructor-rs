@@ -3,6 +3,10 @@ use super::{Provider, ProviderConfig, WireRequest};
 use serde_json::{json, Value};
 
 impl ProviderConfig {
+    pub(crate) fn has_conversation(&self, wire: &WireRequest) -> bool {
+        self.uses_responses() && !wire.body["conversation"].is_null()
+    }
+
     /// Append a correction in the provider's turn format. A failed stream may
     /// lack a replayable response, in which case feedback is a new user turn.
     pub(crate) fn reask(&self, wire: &mut WireRequest, raw: &Value, feedback: &str) {
@@ -13,8 +17,9 @@ impl ProviderConfig {
                 }
             }
             _ if self.uses_responses() => {
+                let stored = self.has_conversation(wire) && !raw.is_null();
                 if let Some(input) = wire.body["input"].as_array_mut() {
-                    responses(input, &raw["output"], feedback);
+                    responses(input, &raw["output"], feedback, stored);
                 }
             }
             provider => {
@@ -36,7 +41,11 @@ fn user_feedback(text: &str) -> Value {
 
 // Replay response items in order so encrypted reasoning and message phases
 // survive stateless retries. Every client function call needs a matching output.
-fn responses(input: &mut Vec<Value>, output: &Value, feedback: &str) {
+fn responses(input: &mut Vec<Value>, output: &Value, feedback: &str, stored: bool) {
+    if stored {
+        // A completed response already appended this turn to the conversation.
+        input.clear();
+    }
     let mut results = Vec::new();
     for item in entries(output).filter(|i| i["type"] == "function_call") {
         let Some(id) = item["call_id"].as_str().filter(|s| !s.is_empty()) else {
@@ -45,7 +54,9 @@ fn responses(input: &mut Vec<Value>, output: &Value, feedback: &str) {
         };
         results.push(json!({"type":"function_call_output","call_id":id,"output":feedback}));
     }
-    input.extend(entries(output).cloned());
+    if !stored {
+        input.extend(entries(output).cloned());
+    }
     if results.is_empty() {
         input.push(user_feedback(feedback));
     } else {

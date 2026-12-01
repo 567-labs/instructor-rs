@@ -80,6 +80,7 @@ Use a `for` loop on a blocking iterator or `StreamExt::next().await` on an async
 ## Handle errors and cancellation
 
 - Check for errors when opening the stream and at each item. Parse and validation failures can trigger retries until the first value arrives. Subsequent failures terminate the stream.
+- With an OpenAI `conversation`, retrying also requires a completed turn with its output items. If parsing fails earlier, inspect the conversation before sending your next turn.
 - Persist a single object on `Complete`. An interrupted response can yield previews followed by an error. On OpenAI, OpenRouter and Mistral Responses, completion requires the provider's `response.completed` event and final validation.
 - Drop the iterator or stream to release the upstream response early.
 

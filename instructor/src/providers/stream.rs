@@ -9,6 +9,7 @@ use crate::Error;
 use futures_util::{stream::BoxStream, StreamExt};
 use serde_json::Value;
 use std::collections::HashSet;
+use std::sync::mpsc::Sender;
 
 impl ProviderConfig {
     pub(crate) fn deltas(
@@ -17,6 +18,7 @@ impl ProviderConfig {
         response: reqwest::Response,
         schema: &Value,
         iterable: bool,
+        mut completed: Option<Sender<Value>>,
     ) -> BoxStream<'static, Result<String, Error>> {
         let mut parser = Parser::new(self, tool_name(schema).to_owned());
         if self.mode == Mode::ResponsesTools && wire.body["tool_choice"] == "none" {
@@ -39,7 +41,7 @@ impl ProviderConfig {
                 let chunk = bytes.next().await.transpose()?;
                 let mut remaining = chunk.as_deref();
                 while let Some(event) = decoder.read(&mut remaining)? {
-                    let fragment = parser.event(event)?;
+                    let fragment = parser.event(event, &mut completed)?;
                     if !fragment.is_empty() {
                         parser.has_output = true;
                         yield fragment;
@@ -102,7 +104,11 @@ impl Parser {
         }
     }
 
-    fn event(&mut self, event: &SseEvent) -> Result<String, Error> {
+    fn event(
+        &mut self,
+        event: &SseEvent,
+        completed: &mut Option<Sender<Value>>,
+    ) -> Result<String, Error> {
         let data = event.data.trim();
         if event.name == "error" {
             return Err(Error::Provider(data.into()));
@@ -121,7 +127,7 @@ impl Parser {
             self.done = true;
             return Ok(String::new());
         }
-        let raw: Value = serde_json::from_str(data)
+        let mut raw: Value = serde_json::from_str(data)
             .map_err(|err| Error::Protocol(format!("Invalid JSON in SSE event: {err}")))?;
         if !raw.is_object() {
             return Err(Error::Protocol("Expected SSE object".into()));
@@ -132,7 +138,15 @@ impl Parser {
             return Err(Error::Provider(data.into()));
         }
         match self.provider {
-            _ if self.responses => self.responses(kind, &raw),
+            _ if self.responses => {
+                let fragment = self.responses(kind, &raw);
+                if kind == "response.completed" && raw["response"]["output"].is_array() {
+                    if let Some(sender) = completed.take() {
+                        let _ = sender.send(raw["response"].take());
+                    }
+                }
+                fragment
+            }
             Provider::OpenAI | Provider::OpenRouter | Provider::Mistral => self.chat(&raw),
             Provider::Google => self.google(raw["event_type"].as_str().unwrap_or(kind), &raw),
             Provider::Cohere => self.cohere(kind, &raw),

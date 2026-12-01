@@ -315,6 +315,7 @@ impl Client {
             .cache
             .as_ref()
             .filter(|_| req.cache_ttl != Some(Duration::ZERO))
+            .filter(|_| !self.config.has_conversation(&wire))
             .map(|cache| (cache, Cache::key::<T>(req, &wire.body)));
         if let Some((cache, key)) = &cache_entry {
             let cached = cache.get(key).await.unwrap_or_else(|e| {
@@ -441,7 +442,15 @@ impl Client {
                     continue;
                 }
             };
-            let mut fragments = self.config.deltas(&wire, resp, &schema.value, iterable);
+            // Only a completed server-managed turn can be retried with correlated tool outputs.
+            let (capture, completed) = self
+                .config
+                .has_conversation(&wire)
+                .then(std::sync::mpsc::channel)
+                .unzip();
+            let mut fragments = self
+                .config
+                .deltas(&wire, resp, &schema.value, iterable, capture);
             if self.config.mode() == Mode::MarkdownJson {
                 fragments = streaming::markdown_fragments(fragments, iterable);
             }
@@ -450,7 +459,14 @@ impl Client {
             match stream.next().await {
                 Some(Err(error)) => {
                     drop(stream);
-                    self.reject(&req, &mut wire, &mut attempts, Value::Null, error)
+                    let raw = completed
+                        .and_then(|rx| rx.try_recv().ok())
+                        .unwrap_or_default();
+                    if !raw.is_null() {
+                        attempts
+                            .record_usage(TokenUsage::from_response(self.config.provider(), &raw));
+                    }
+                    self.reject(&req, &mut wire, &mut attempts, raw, error)
                         .await?;
                 }
                 Some(Ok(first)) => {
