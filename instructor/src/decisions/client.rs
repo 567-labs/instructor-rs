@@ -169,6 +169,16 @@ impl DecisionsClient {
         &self,
         request: impl Into<DecisionRequest>,
     ) -> Result<(T, Value), DecisionError> {
+        let (prepared, raw) = self.execute(request).await?;
+        Ok((prepared.parse(&raw)?, raw))
+    }
+
+    /// Send one request and return its parser and original JSON response.
+    /// Inspect individual answers before calling `prepared.parse(&raw)`.
+    pub async fn execute<T: DecisionModel>(
+        &self,
+        request: impl Into<DecisionRequest>,
+    ) -> Result<(PreparedDecision<T>, Value), DecisionError> {
         let prepared = PreparedDecision::prepare(&self.route, request.into())?;
         let mut builder = self
             .http
@@ -215,10 +225,23 @@ impl BlockingDecisionsClient {
         &self,
         request: impl Into<DecisionRequest>,
     ) -> Result<(T, Value), DecisionError> {
+        if let BlockingTransport::Shared(client, runtime) = &self.0 {
+            return runtime.block_on(client.create_with_completion(request));
+        }
+        let (prepared, raw) = self.execute(request)?;
+        Ok((prepared.parse(&raw)?, raw))
+    }
+
+    /// Send one request and return its parser and original JSON response.
+    /// Inspect individual answers before calling `prepared.parse(&raw)`.
+    pub fn execute<T: DecisionModel>(
+        &self,
+        request: impl Into<DecisionRequest>,
+    ) -> Result<(PreparedDecision<T>, Value), DecisionError> {
         let client = match &self.0 {
             BlockingTransport::Http(client) => client,
             BlockingTransport::Shared(client, runtime) => {
-                return runtime.block_on(client.create_with_completion(request))
+                return runtime.block_on(client.execute(request))
             }
         };
         let prepared = PreparedDecision::prepare(&client.route, request.into())?;
@@ -240,7 +263,7 @@ fn finish<T: DecisionModel>(
     prepared: PreparedDecision<T>,
     failure: Option<(StatusCode, Option<String>)>,
     bytes: Result<impl AsRef<[u8]>, reqwest::Error>,
-) -> Result<(T, Value), DecisionError> {
+) -> Result<(PreparedDecision<T>, Value), DecisionError> {
     if let Some((status, request_id)) = failure {
         let body =
             bytes.map_err(|err| crate::HttpBodyError::new(status, request_id.clone(), err))?;
@@ -251,5 +274,5 @@ fn finish<T: DecisionModel>(
         });
     }
     let raw = serde_json::from_slice(bytes?.as_ref())?;
-    Ok((prepared.parse(&raw)?, raw))
+    Ok((prepared, raw))
 }
