@@ -184,6 +184,7 @@ impl DecisionsClient {
             .http
             .post(&self.endpoint)
             .bearer_auth(&self.api_key)
+            .headers(prepared.headers())
             .json(prepared.body());
         if let Some(timeout) = self.timeout {
             builder = builder.timeout(timeout);
@@ -249,6 +250,7 @@ impl BlockingDecisionsClient {
             .http
             .post(&client.endpoint)
             .bearer_auth(&client.api_key)
+            .headers(prepared.headers())
             .json(prepared.body());
         if let Some(timeout) = client.timeout {
             builder = builder.timeout(timeout);
