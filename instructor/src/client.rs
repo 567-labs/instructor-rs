@@ -441,7 +441,7 @@ impl Client {
                     continue;
                 }
             };
-            let mut fragments = self.config.deltas(resp, &schema.value, iterable);
+            let mut fragments = self.config.deltas(&wire, resp, &schema.value, iterable);
             if self.config.mode() == Mode::MarkdownJson {
                 fragments = streaming::markdown_fragments(fragments, iterable);
             }

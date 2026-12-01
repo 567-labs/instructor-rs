@@ -143,6 +143,122 @@ fn call(id: &str, name: &str, args: &str) -> Value {
     json!({"type":"function_call","id":format!("fc_{id}"),"call_id":format!("call_{id}"),"name":name,"arguments":args})
 }
 
+fn output_events(output: &Value) -> String {
+    let mut events = String::new();
+    for (i, item) in output.as_array().unwrap().iter().enumerate() {
+        let mut start = item.clone();
+        let (kind, delta) = if item["type"] == "message" {
+            start["content"] = json!([]);
+            ("response.output_text.delta", &item["content"][0]["text"])
+        } else {
+            start["arguments"] = "".into();
+            ("response.function_call_arguments.delta", &item["arguments"])
+        };
+        events +=
+            &frame(&json!({"type":"response.output_item.added","output_index":i,"item":start}));
+        events += &frame(&json!({"type":kind,"output_index":i,"delta":delta}));
+    }
+    events
+        + &frame(
+            &json!({"type":"response.completed","response":{"status":"completed","output":output}}),
+        )
+}
+
+async fn streamed_ticket(client: &Client) -> Result<Ticket, Error> {
+    let mut stream = client.create_partial::<Ticket>(request()).await?;
+    while let Some(item) = stream.try_next().await? {
+        if let PartialEvent::Complete(ticket) = item {
+            return Ok(ticket);
+        }
+    }
+    panic!("missing completion");
+}
+
+#[tokio::test]
+async fn mode_selects_the_same_output_in_saved_replies_requests_and_streams() {
+    use Priority::*;
+    let message = answer();
+    let function = call("a", "Ticket", r#"{"priority":"routine"}"#);
+    let mut server = Server::new_async().await;
+    for (mode, expected) in [
+        (Mode::Tools, [None, Some(Routine), Some(Routine)]),
+        (Mode::ToolsStrict, [None, Some(Routine), Some(Routine)]),
+        (
+            Mode::JsonSchema,
+            [Some(NeedsReview), None, Some(NeedsReview)],
+        ),
+        (Mode::Json, [Some(NeedsReview), None, Some(NeedsReview)]),
+        (
+            Mode::MarkdownJson,
+            [Some(NeedsReview), None, Some(NeedsReview)],
+        ),
+        (
+            Mode::ResponsesTools,
+            [Some(NeedsReview), Some(Routine), Some(Routine)],
+        ),
+    ] {
+        let client =
+            Client::new(route(&server, Provider::OpenAI, "model").with_mode(mode)).unwrap();
+        let cases = [
+            json!([message]),
+            json!([function]),
+            json!([message, function]),
+        ];
+        for (output, expected) in cases.into_iter().zip(expected) {
+            let raw = json!({"status":"completed","output":output});
+            let _sent = reply(&mut server, output.clone()).await;
+            let stream = endpoint(&mut server, "text/event-stream")
+                .with_body(output_events(&output))
+                .create_async()
+                .await;
+            let saved = parse_completion::<Ticket>(Provider::OpenAI, mode, &raw, &Value::Null);
+            let created = client.create::<Ticket>(request()).await;
+            let streamed = streamed_ticket(&client).await;
+            stream.assert_async().await;
+            for result in [saved, created, streamed] {
+                let priority = match result {
+                    Ok(ticket) => Some(ticket.priority),
+                    Err(Error::Parse(_)) => None,
+                    Err(Error::Retry { attempts, .. })
+                        if matches!(attempts[0].error, Error::Parse(_)) =>
+                    {
+                        None
+                    }
+                    Err(e) => panic!("{e}"),
+                };
+                assert_eq!(priority, expected, "{mode:?}: {output}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn namespaced_functions_cannot_impersonate_top_level_rust_tools() {
+    let mut server = Server::new_async().await;
+    let client =
+        Client::new(route(&server, Provider::OpenAI, "model").with_mode(Mode::Tools)).unwrap();
+    let tools = json!([{"type":"namespace","name":"external","tools":[{"type":"function","name":"Ticket"}]}]);
+    assert!(matches!(
+        client
+            .create_parallel::<Action>(request().option("tools", tools))
+            .await,
+        Err(Error::Configuration(_))
+    ));
+    let mut external = call("a", "Ticket", TICKET);
+    external["namespace"] = "external".into();
+    let output = json!([external]);
+    let _sent = reply(&mut server, output.clone()).await;
+    assert!(client.create_parallel::<Action>(request()).await.is_err());
+    let raw = json!({"status":"completed","output":output});
+    assert!(parse_completion::<Ticket>(Provider::OpenAI, Mode::Tools, &raw, &Value::Null).is_err());
+    let stream = endpoint(&mut server, "text/event-stream")
+        .with_body(output_events(&output))
+        .create_async()
+        .await;
+    assert!(client.create_partial::<Ticket>(request()).await.is_err());
+    stream.assert_async().await;
+}
+
 #[tokio::test]
 async fn parallel_reask_replays_reasoning_and_resolves_each_call_in_order() {
     for (provider, model) in ROUTES {

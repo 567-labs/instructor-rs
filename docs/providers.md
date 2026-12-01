@@ -36,6 +36,8 @@ The mode controls how the provider receives the schema and encodes the output. L
 | `Mode::Json` | Put the schema in the prompt and request JSON syntax where the provider offers it. |
 | `Mode::MarkdownJson` | Put the schema in the prompt and read JSON from text or a Markdown code fence. |
 
+On Responses, choose `Tools` or `ToolsStrict` when your application requires a top-level call to its named Rust tool. Use `JsonSchema` to read the text answer. `ResponsesTools` accepts either and prefers the named call when both appear. The `tools` request option accepts provider built-ins. Declare your own functions as Rust types and use `create_parallel` to dispatch among them. [Parallel tools](parallel.md)
+
 `ProviderConfig::from_env` uses the same credentials as `from_provider`. Set the mode before constructing the client. Provider parameters go on the request.
 
 ```rust
