@@ -45,7 +45,10 @@ fn walk_fields(
             continue;
         }
         let ty = field.ty;
-        let name = crate::helpers::label(field.original, index);
+        let name = match &field.member {
+            syn::Member::Unnamed(position) => position.index.to_string(),
+            syn::Member::Named(_) => crate::helpers::label(field.original, index),
+        };
         let slot = quote!(#types::snapshots::Slot::at(&mut slot, #name));
         if field.attrs.flatten() {
             // Only one flattened field has an unambiguous set of remaining keys.
