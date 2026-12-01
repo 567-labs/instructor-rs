@@ -1,10 +1,10 @@
 # Extract your first typed response
 
-Ask for a `Person` and use `person.age` as a `u8` in your application. Instructor derives the schema from your type, sends it with your prompt, and checks that the model supplies both fields and that the age fits in a byte.
+Extract a name and age into a `Person`. Instructor checks that both fields are present and that the age fits in a `u8`.
 
 ## Add Instructor to your project
 
-Run this command in your application's directory. For a new executable, start with `cargo new people` and `cd people`. The Git revision selects the version described throughout these guides. The current crates.io release predates these APIs.
+For a new executable, run `cargo new people` and `cd people`. Add Instructor from Git while these APIs await release on crates.io.
 
 ```sh
 cargo add instructor-ai --git https://github.com/567-labs/instructor-rs \
@@ -15,7 +15,7 @@ The default build includes all six generation providers, streaming, Decisions an
 
 ## Call from Tokio
 
-Use `Client` for async requests. To try this in a new executable, add Tokio and replace `src/main.rs` with the program below.
+For async requests, add Tokio and replace `src/main.rs` with the program below.
 
 ```sh
 cargo add tokio@1 --features macros,rt-multi-thread
@@ -39,11 +39,11 @@ async fn main() -> Result<(), Error> {
 }
 ```
 
-Set `OPENAI_API_KEY` in your shell and run `cargo run`. The program asks the model to extract the name and age, then prints a line such as `Ada Chen is 37`. To use Claude, change the model to `anthropic/claude-haiku-5-5` and set `ANTHROPIC_API_KEY`. [Model IDs and credentials](providers.md)
+Set `OPENAI_API_KEY` and run `cargo run`. Expect `Ada Chen is 37`. To use Claude, pass `anthropic/claude-haiku-5-5` and set `ANTHROPIC_API_KEY`. [Model IDs and credentials](providers.md)
 
 ## Call from synchronous code
 
-Use `BlockingClient` for a CLI or other synchronous application. This version takes the model as an argument and only needs the `instructor-ai` dependency. With the program in `src/main.rs` and `OPENAI_API_KEY` set, run `cargo run -- openai/gpt-6-luna`.
+This CLI needs only `instructor-ai`. Copy it into `src/main.rs`, set `OPENAI_API_KEY` and run `cargo run -- openai/gpt-6-luna`.
 
 ```rust
 --8<-- "instructor/examples/extract.rs"
@@ -51,7 +51,7 @@ Use `BlockingClient` for a CLI or other synchronous application. This version ta
 
 ## Try a stream without a key
 
-From the root of your Instructor repository checkout, replay a response split into fragments. Watch the name and age appear in typed previews, followed by a completed `Person`. To copy the program into your own project, use the source in the streaming guide. [Replay a stream locally](streaming.md#replay-fragments-locally)
+Run this example from the Instructor checkout to watch a saved `Person` arrive in fragments. [Copy the replay into your project](streaming.md#replay-fragments-locally)
 
 ```sh
 cargo run -p instructor-ai --example replay
@@ -59,13 +59,14 @@ cargo run -p instructor-ai --example replay
 
 ## Choose an operation
 
-Both clients expose the following methods. The async client returns a future that resolves to a `Result`. The blocking client returns the `Result` directly.
+Use `.await?` on `Client` and `?` on `BlockingClient` to get the values below.
 
 | Goal | Method | Value on success |
 | --- | --- | --- |
 | Read one model, scalar, or collection | `create::<T>(request)` | `T` |
 | Inspect provider metadata | `create_with_completion::<T>(request)` | `(T, serde_json::Value)` |
 | Count attempts and tokens | `create_with_metadata::<T>(request)` | `Completion<T>` |
+| Inspect token usage across attempts | `create_with_usage::<T>(request)` | `(Completion<T>, TokenUsage)` |
 | Read the provider response as JSON | `create_raw(request)` | `serde_json::Value` |
 | Show a preview of one object | `create_partial::<T>(request)` | Stream or iterator of `Result<PartialEvent<T>, Error>` |
 | Process completed records as they arrive | `create_iterable::<T>(request)` | Stream or iterator of `Result<T, Error>` |
@@ -76,6 +77,6 @@ For choices, probabilities, and scores, use the dedicated Decisions client. [Dec
 
 ## Moving from the original Rust client
 
-If you import `from_openai` or `InstructorClient`, add `--features legacy-openai` to the `cargo add instructor-ai` command when upgrading. This includes the `openai-api-rs` SDK and its HTTP and TLS dependencies.
+Enable `--features legacy-openai` when upgrading code that imports `from_openai` or `InstructorClient`. The SDK wrapper sends the schema derived from your Rust type, including enum choices, integer fields and nullable values.
 
-To migrate, put the model name in `BlockingClient::from_provider`, replace `chat_completion::<T>(request, attempts)` with `create::<T>(prompt)`, and use `#[model]` on your data types. For a limit of three total attempts, pass `Request::new(prompt).max_retries(2)` to `create`. Remove the feature after you migrate the calls. [Response types](types.md) · [Validation and retries](concepts.md)
+To migrate, annotate your types with `#[model]`, pass your model name to `BlockingClient::from_provider` and replace `chat_completion::<T>(request, attempts)` with `create::<T>(prompt)`. For three total attempts, pass `Request::new(prompt).max_retries(2)`. Remove the feature after migrating. [Response types](types.md) · [Validation and retries](concepts.md)
