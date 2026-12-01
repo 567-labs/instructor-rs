@@ -74,12 +74,13 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       missing: ${{ steps.plan.outputs.missing }}
     steps:
-      - name: Check Rust revision format
+      - name: Check the Rust source revision
         env:
-          INPUT_REVISION: ${{ inputs.rust_revision }}
+          # Read job.workflow_sha through JSON until actionlint recognizes the new job fields.
+          WORKFLOW_REVISION: ${{ fromJSON(toJSON(job)).workflow_sha }}
         run: |
-          if [[ "$GITHUB_REPOSITORY" == "567-labs/instructor" && -z "$INPUT_REVISION" ]]; then
-            echo "::error::Python callers must pin rust_revision."
+          if [[ "$GITHUB_REPOSITORY" == "567-labs/instructor" && "$RUST_REVISION" != "$WORKFLOW_REVISION" ]]; then
+            echo "::error::Set rust_revision to the commit SHA used for the Rust workflow."
             exit 1
           fi
           if [[ ! "$RUST_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
