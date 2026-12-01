@@ -507,7 +507,7 @@ fn check_options(options: &Value, config: &ProviderConfig) -> Result<(), Error> 
                 tools.iter().all(|tool| {
                     tool["type"]
                         .as_str()
-                        .is_some_and(|kind| !matches!(kind, "function" | "custom"))
+                        .is_some_and(|kind| !matches!(kind, "function" | "custom" | "namespace"))
                 })
             })
         {

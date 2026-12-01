@@ -1,10 +1,10 @@
 use super::indexed::IndexedCalls;
 use super::response::{
     arguments, check_error, check_finish, check_interaction_status, check_name, check_refusal,
-    check_responses_status, collect_text, entries, responses_output,
+    check_responses_status, collect_text, entries, responses_output, result_function,
 };
-use super::{tool_name, Mode, Provider, ProviderConfig};
-use crate::streaming::{SseDecoder, SseEvent};
+use super::{tool_name, Mode, Provider, ProviderConfig, WireRequest};
+use crate::streaming::{SseDecoder, SseEvent, MAX_BUFFER};
 use crate::Error;
 use futures_util::{stream::BoxStream, StreamExt};
 use serde_json::Value;
@@ -13,11 +13,15 @@ use std::collections::HashSet;
 impl ProviderConfig {
     pub(crate) fn deltas(
         &self,
+        wire: &WireRequest,
         response: reqwest::Response,
         schema: &Value,
         iterable: bool,
     ) -> BoxStream<'static, Result<String, Error>> {
         let mut parser = Parser::new(self, tool_name(schema).to_owned());
+        if self.mode == Mode::ResponsesTools && wire.body["tool_choice"] == "none" {
+            parser.mode = Mode::JsonSchema;
+        }
         if iterable
             && !self.uses_responses()
             && matches!(self.mode, Mode::Tools | Mode::ToolsStrict)
@@ -45,6 +49,9 @@ impl ProviderConfig {
                 if parser.done || chunk.is_none() { break; }
             }
             parser.finish()?;
+            for fragment in parser.fallback {
+                yield fragment;
+            }
             if let Some(indexed) = parser.indexed {
                 for fragment in indexed.finish(&parser.expected) {
                     yield fragment?;
@@ -67,6 +74,8 @@ struct Parser {
     pending_empty_tool: bool,
     step_stopped: bool,
     ignored: HashSet<u64>,
+    fallback: Vec<String>,
+    deferred_bytes: usize,
     has_output: bool,
     received_finish: bool,
     done: bool,
@@ -85,6 +94,8 @@ impl Parser {
             pending_empty_tool: false,
             step_stopped: false,
             ignored: HashSet::new(),
+            fallback: Vec::new(),
+            deferred_bytes: 0,
             has_output: false,
             received_finish: false,
             done: false,
@@ -141,7 +152,10 @@ impl Parser {
                 self.expected, self.streamed_name
             )));
         }
-        if !self.has_output && !self.indexed.as_ref().is_some_and(IndexedCalls::has_calls) {
+        if !self.has_output
+            && self.fallback.is_empty()
+            && !self.indexed.as_ref().is_some_and(IndexedCalls::has_calls)
+        {
             return Err(Error::Parse("Empty result stream".into()));
         }
         Ok(())
@@ -337,17 +351,33 @@ impl Parser {
         match kind {
             "response.output_item.added" => {
                 let item = &raw["item"];
-                if (item["type"] == "function_call" && item["name"] != self.expected)
-                    || item["phase"] == "commentary"
-                {
+                if self.mode.is_tool() && result_function(item, &self.expected) {
+                    self.select(index)?;
+                    self.mode = Mode::Tools;
+                    self.fallback.clear();
+                } else if item["phase"] == "commentary" {
                     self.ignored.insert(index);
                 }
             }
-            "response.function_call_arguments.delta" | "response.output_text.delta" => {
-                let fragment = delta_text(raw, "delta")?;
-                if !self.ignored.contains(&index) && !fragment.is_empty() {
+            "response.function_call_arguments.delta"
+                if self.mode.is_tool() && self.selected == Some(index) =>
+            {
+                return delta_text(raw, "delta");
+            }
+            "response.output_text.delta" if !self.ignored.contains(&index) => {
+                if self.mode == Mode::ResponsesTools {
+                    // A later named function takes precedence over an unphased preamble.
+                    let delta = delta_text(raw, "delta")?;
+                    self.deferred_bytes += delta.len() + std::mem::size_of::<String>();
+                    if self.deferred_bytes > MAX_BUFFER {
+                        return Err(Error::Protocol(
+                            "deferred Responses text exceeds 16 MiB".into(),
+                        ));
+                    }
+                    self.fallback.push(delta);
+                } else if !self.mode.is_tool() {
                     self.select(index)?;
-                    return Ok(fragment);
+                    return delta_text(raw, "delta");
                 }
             }
             "response.refusal.delta" | "response.refusal.done" => {
@@ -369,14 +399,21 @@ impl Parser {
                 let response = &raw["response"];
                 check_responses_status(response)?;
                 self.done = true;
-                if !self.has_output {
-                    return responses_output(response, &self.expected)
-                        .map(std::borrow::Cow::into_owned);
-                }
-                // Validate any final refusal or unexpected multiplicity reported in
-                // the canonical output, even after preview fragments were emitted.
-                if entries(&response["output"]).next().is_some() {
-                    responses_output(response, &self.expected)?;
+                if response.get("output").is_some()
+                    || response.get("output_text").is_some()
+                    || (!self.has_output && self.fallback.is_empty())
+                {
+                    let result = responses_output(response, self.mode, &self.expected)?;
+                    if !self.has_output
+                        && !self
+                            .fallback
+                            .iter()
+                            .flat_map(|s| s.bytes())
+                            .eq(result.bytes())
+                    {
+                        self.fallback.clear();
+                        return Ok(result.into_owned());
+                    }
                 }
             }
             _ => (),

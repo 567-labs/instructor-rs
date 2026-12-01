@@ -85,4 +85,6 @@ Use a `for` loop on a blocking iterator or `StreamExt::next().await` on an async
 
 In `MarkdownJson` mode, a single model waits until the end for the last complete JSON candidate. Collections yield fenced values as their enclosing objects or arrays close, or bare values at the end when the response has no fence.
 
+In `ResponsesTools` mode, named function arguments stream as they arrive. Instructor holds text until completion because the model can follow it with a function call. For immediate text previews, use `JsonSchema` or pass `.option("tool_choice", "none")` with `ResponsesTools`.
+
 A collection can arrive as a bare array or a `{"tasks": [...]}` envelope. With `.with_chat_completions()` and tool mode, `create_iterable` handles interleaved arguments. Use `create_parallel` for distinct named tools. [Parallel tools](parallel.md) · [Providers](providers.md) · [Response types](types.md) · [Python comparison](parity.md)

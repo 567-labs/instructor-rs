@@ -78,6 +78,9 @@ impl ProviderConfig {
                 super::response::check_responses_status(raw)?;
                 for item in entries(&raw["output"]) {
                     if item["type"] == "function_call" {
+                        if !item["namespace"].is_null() {
+                            return Err(Error::Parse("Expected a top-level function call".into()));
+                        }
                         add(&item["name"], &item["arguments"])?;
                     } else if item["type"] == "message" {
                         for part in entries(&item["content"]) {

@@ -18,7 +18,7 @@ impl Provider {
                     || raw.get("output").is_some()
                     || raw.get("output_text").is_some() =>
             {
-                responses_output(raw, name)
+                responses_output(raw, mode, name)
             }
             Provider::OpenAI | Provider::OpenRouter | Provider::Mistral | Provider::Cohere => {
                 let message = chat_message(self, raw)?;
@@ -241,26 +241,35 @@ pub(super) fn check_responses_status(raw: &Value) -> Result<(), Error> {
     }
 }
 
-pub(super) fn responses_output<'a>(raw: &'a Value, name: &str) -> Result<Cow<'a, str>, Error> {
+pub(super) fn result_function(item: &Value, name: &str) -> bool {
+    matches!(item["type"].as_str(), Some("function_call" | "tool_call"))
+        && item["namespace"].is_null()
+        && item["name"] == name
+}
+
+pub(super) fn responses_output<'a>(
+    raw: &'a Value,
+    mode: Mode,
+    name: &str,
+) -> Result<Cow<'a, str>, Error> {
     check_responses_status(raw)?;
     let mut tool = None;
     let mut text = Cow::Borrowed("");
     for item in entries(&raw["output"]) {
-        match item["type"].as_str() {
-            Some("function_call" | "tool_call") if item["name"] == name => {
-                if tool.is_some() {
-                    return Err(Error::Parse("Expected one result function".into()));
-                }
-                tool = Some(arguments(&item["arguments"])?);
+        if mode.is_tool() && result_function(item, name) {
+            if tool.is_some() {
+                return Err(Error::Parse("Expected one result function".into()));
             }
-            Some("message") if item["phase"] != "commentary" => {
-                text += collect_text(&item["content"])?
-            }
-            _ => (),
+            tool = Some(arguments(&item["arguments"])?);
+        } else if item["type"] == "message" && item["phase"] != "commentary" {
+            text += collect_text(&item["content"])?;
         }
     }
     if let Some(args) = tool {
         return Ok(args);
+    }
+    if matches!(mode, Mode::Tools | Mode::ToolsStrict) {
+        return Err(Error::Parse(format!("Missing expected tool call: {name}")));
     }
     if text.is_empty() {
         return text_content(&raw["output_text"]);
