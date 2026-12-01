@@ -8,7 +8,7 @@ For a new executable, run `cargo new people` and `cd people`. Add Instructor fro
 
 ```sh
 cargo add instructor-ai --git https://github.com/567-labs/instructor-rs \
-  --rev 278dcced36a2b5b076d7b1fd20606eaabc7a75de
+  --rev bdeabbcbfc4d719557ec0aff90624f3795c3f672
 ```
 
 The default build includes all six generation providers, streaming, Decisions and the model derives. For a project beside a local checkout, you can use `cargo add instructor-ai --path ../instructor-rs/instructor`.
@@ -77,6 +77,6 @@ For choices, probabilities, and scores, use the dedicated Decisions client. [Dec
 
 ## Moving from the original Rust client
 
-Enable `--features legacy-openai` when upgrading code that imports `from_openai` or `InstructorClient`. The SDK wrapper sends the schema derived from your Rust type, including enum choices, integer fields and nullable values.
+If your code imports `from_openai` or `InstructorClient`, append `--features legacy-openai` to the `cargo add` command above. The SDK wrapper sends the schema derived from your Rust type, including enum choices, integer fields and nullable values.
 
 To migrate, annotate your types with `#[model]`, pass your model name to `BlockingClient::from_provider` and replace `chat_completion::<T>(request, attempts)` with `create::<T>(prompt)`. For three total attempts, pass `Request::new(prompt).max_retries(2)`. Remove the feature after migrating. [Response types](types.md) · [Validation and retries](concepts.md)

@@ -121,13 +121,13 @@ fn report(error: &Error) {
 }
 ```
 
-OpenAI supplies `x-request-id`, and Anthropic supplies `request-id`. A top-level `request_id` in JSON serves as a fallback. The accessor reads `error.code`, then a top-level `code`, then `error.type` when the code field is absent. Numeric codes, such as OpenRouter's `429`, become decimal strings. Missing details are `None`. A plain-text failure can still carry a request ID in its headers. For the response body, match `Error::Http { status, body, .. }` or `DecisionError::Http { status, body, .. }`. Add `..` to existing patterns that list only status and body. [Python Responses error contract](https://github.com/567-labs/instructor/blob/b01fff4e01ecab2bdcea6ad24e795bc3f549b89d/tests/v2/test_responses_sdk_contract.py#L174)
-
-For accounting on success, call `create_with_metadata::<T>`. Its `Completion<T>` exposes `value`, `raw`, `attempts`, and `total_tokens`. The total covers the attempts of the current operation and is available when all attempts report usage. A cache hit has zero attempts and `Some(0)` tokens, while the raw response includes the original provider metadata.
+OpenAI supplies `x-request-id`, and Anthropic supplies `request-id`. A top-level `request_id` in JSON serves as a fallback. The accessor reads `error.code`, then a top-level `code`, then `error.type` when the code field is absent. Numeric codes, such as OpenRouter's `429`, become decimal strings. Missing details are `None`. For a plain-text error or an interrupted error body, you can still read the status and any request ID header. For the response body, match `Error::Http { status, body, .. }` or `DecisionError::Http { status, body, .. }`. Add `..` to existing patterns that list only status and body. [Python Responses error contract](https://github.com/567-labs/instructor/blob/b01fff4e01ecab2bdcea6ad24e795bc3f549b89d/tests/v2/test_responses_sdk_contract.py#L174)
 
 ## Account for tokens across retries
 
-Call `create_with_usage::<T>` for a `(Completion<T>, TokenUsage)` pair. The counts include rejected responses and the final success. To inspect a single response, pass its native envelope to `TokenUsage::from_response(provider, &result.raw)`. On retry failure, `error.retry_usage(provider)` reconstructs the counts from the saved history. A local response-cache hit returns `TokenUsage::ZERO` for the current call.
+For a total token count on success, call `create_with_metadata::<T>`. Its `Completion<T>` exposes `value`, `raw`, `attempts`, and `total_tokens`. The total covers the attempts of the current operation and is available when all attempts report usage. A cache hit has zero attempts and `Some(0)` tokens, while the raw response includes the original provider metadata.
+
+For a breakdown, call `create_with_usage::<T>` for a `(Completion<T>, TokenUsage)` pair. The counts include rejected responses and the final success. To inspect a single response, pass its native envelope to `TokenUsage::from_response(provider, &result.raw)`. On retry failure, `error.retry_usage(provider)` reconstructs the counts from the saved history. A local response-cache hit returns `TokenUsage::ZERO` for the current call.
 
 ```rust
 use instructor_ai::{BlockingClient, Error, Provider, Request, TokenUsage};
@@ -187,7 +187,7 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-The in-memory response cache is opt-in and bounded by entry count. Clones of a client share its cache. A key includes the response type, prepared request body, and context. A hit re-parses the cached provider JSON and runs validation again. New entries evict the least recently used entry when full. This cache applies to successful non-streaming structured responses. The schema cache separately reuses the derived schema for a Rust type across requests.
+The in-memory response cache is opt-in and bounded by entry count. Clones of a client share its cache. A key includes the response type, prepared request body, and context. A hit re-parses the cached provider JSON and runs validation again. New entries evict the least recently used entry when full. This cache applies to successful non-streaming structured responses. OpenAI requests with a server-managed `conversation` bypass the response cache so every turn reaches the provider. [Continue a conversation](providers.md#continue-a-conversation)
 
 Use `.with_disk_cache(path, namespace)?` to reuse completions across processes. Disk entries are atomically written JSON files containing the raw completion. The namespace and provider configuration, including the model, credential, endpoint, and mode, scope the cache. Choose a namespace that identifies the consuming application.
 
