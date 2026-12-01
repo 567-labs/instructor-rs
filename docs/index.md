@@ -4,11 +4,11 @@ Extract a name and age into a `Person`. Instructor checks that both fields are p
 
 ## Add Instructor to your project
 
-For a new executable, run `cargo new people` and `cd people`. Add Instructor from Git while these APIs await release on crates.io.
+For a new executable, run `cargo new people` and `cd people`. Install the GitHub source release to use the typed client.
 
 ```sh
 cargo add instructor-ai --git https://github.com/567-labs/instructor-rs \
-  --rev bdeabbcbfc4d719557ec0aff90624f3795c3f672
+  --tag rust-2026-12-01
 ```
 
 The default build includes all six generation providers, streaming, Decisions and the model derives. For a project beside a local checkout, you can use `cargo add instructor-ai --path ../instructor-rs/instructor`.

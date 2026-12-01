@@ -4,13 +4,13 @@ Turn an LLM response into a Rust value. Annotate your type with `#[model]` and c
 
 ## Route your first ticket
 
-This CLI extracts an order ID and a queue from a customer message. With recent stable Rust, add the Git revision below. The crates.io release predates these APIs.
+This CLI extracts an order ID and a queue from a customer message. With recent stable Rust, install the GitHub source release. The crates.io release predates these APIs.
 
 ```sh
 cargo new ticket-router
 cd ticket-router
 cargo add instructor-ai --git https://github.com/567-labs/instructor-rs \
-  --rev bdeabbcbfc4d719557ec0aff90624f3795c3f672
+  --tag rust-2026-12-01
 ```
 
 Replace `src/main.rs` with this program. The `Ticket` annotation sets the response type, and the `match` selects the action for each queue. [Try it without a key](#try-a-saved-reply-without-a-key)
