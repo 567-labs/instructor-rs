@@ -265,9 +265,7 @@ impl Client {
     ) -> Result<Value, Error> {
         self.emit(req, attempt, Event::Request(&wire.body));
         let raw = wire.send(&self.http).await?.json::<Value>().await?;
-        if let Some(error) = raw.get("error").filter(|error| !error.is_null()) {
-            return Err(Error::Provider(error.to_string()));
-        }
+        crate::providers::check_error(&raw)?;
         self.emit(req, attempt, Event::Response(&raw));
         Ok(raw)
     }

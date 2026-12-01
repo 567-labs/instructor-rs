@@ -37,18 +37,8 @@ fn answer(case: &str) -> Value {
         .clone()
 }
 
-fn collection_name() -> String {
-    response_schema::<Vec<User>>()["title"]
-        .as_str()
-        .unwrap()
-        .to_owned()
-}
-
-fn integer_name() -> String {
-    response_schema::<i32>()["title"]
-        .as_str()
-        .unwrap()
-        .to_owned()
+fn schema_name<T: instructor_ai::ResponseModel>() -> String {
+    response_schema::<T>()["title"].as_str().unwrap().to_owned()
 }
 
 fn reply(server: &mut Server, p: Provider, mode: Mode, name: &str, args: Value) -> Mock {
@@ -75,43 +65,27 @@ fn reply(server: &mut Server, p: Provider, mode: Mode, name: &str, args: Value) 
                 "UserWithAddress" => props["address"]["properties"]["street"]["type"] == "string",
                 "User" | "RetriedUser" => props["age"]["type"] == "integer",
                 "ExtractedNumber" => props["value"]["type"] == "integer",
-                _ if name == integer_name() => props["content"]["type"] == "integer",
-                _ if name == collection_name() => props["tasks"]["items"]["type"] == "object",
+                _ if name == schema_name::<i32>() => props["content"]["type"] == "integer",
+                _ if name == schema_name::<Vec<User>>() => {
+                    props["tasks"]["items"]["type"] == "object"
+                }
                 _ => false,
             }
         })
         .with_body(envelope.to_string())
 }
 
-#[tokio::test]
-async fn test_current_documented_model() {
-    let mut server = Server::new_async().await;
-    for p in PROVIDERS {
-        let m = reply(
-            &mut server,
-            p,
-            Mode::Tools,
-            "ExtractedNumber",
-            answer("test_current_documented_model"),
-        )
-        .create_async()
-        .await;
-        Generation::new(config(&server, p, Mode::Tools))
-            .unwrap()
-            .test_current_documented_model()
-            .await
-            .unwrap();
-        m.assert_async().await;
-    }
-}
-
 macro_rules! structured {
     ($case:ident, $name:expr) => {
+        structured!($case, $name, routes(), 1);
+    };
+    ($case:ident, $name:expr, $routes:expr, $calls:literal) => {
         #[tokio::test]
         async fn $case() {
             let mut server = Server::new_async().await;
-            for (p, mode) in routes() {
+            for (p, mode) in $routes {
                 let m = reply(&mut server, p, mode, $name, answer(stringify!($case)))
+                    .expect($calls)
                     .create_async()
                     .await;
                 let suite = Generation::new(config(&server, p, mode)).unwrap();
@@ -123,30 +97,19 @@ macro_rules! structured {
     };
 }
 
-structured!(test_int, &integer_name());
+structured!(test_int, &schema_name::<i32>());
 structured!(test_simple_extraction, "User");
 structured!(test_enum_extraction, "ShipmentState");
 structured!(test_nested_enum_collection, "Manifest");
-structured!(test_list_extraction, &collection_name());
+structured!(test_list_extraction, &schema_name::<Vec<User>>());
 structured!(test_nested_model_extraction, "UserWithAddress");
-
-#[tokio::test]
-async fn test_validation_with_retries() {
-    let mut server = Server::new_async().await;
-    for (p, mode) in routes() {
-        let valid = answer("test_validation_with_retries");
-        let m = reply(&mut server, p, mode, "RetriedUser", valid)
-            .expect(2)
-            .create_async()
-            .await;
-        Generation::new(config(&server, p, mode))
-            .unwrap()
-            .test_validation_with_retries()
-            .await
-            .unwrap();
-        m.assert_async().await;
-    }
-}
+structured!(test_validation_with_retries, "RetriedUser", routes(), 2);
+structured!(
+    test_current_documented_model,
+    "ExtractedNumber",
+    PROVIDERS.map(|p| (p, Mode::Tools)),
+    1
+);
 
 #[tokio::test]
 async fn test_partial_streaming() {
@@ -189,7 +152,7 @@ async fn test_iterable_streaming() {
                 r#",{"name":"Carol","age":35}]}"#,
             ]
         };
-        let body = events(p, mode, &collection_name(), &chunks);
+        let body = events(p, mode, &schema_name::<Vec<User>>(), &chunks);
         let m = fragmented(mock(&mut server, p, mode, true), body)
             .create_async()
             .await;

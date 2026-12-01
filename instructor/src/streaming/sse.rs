@@ -2,7 +2,6 @@ use super::MAX_BUFFER;
 use crate::Error;
 
 #[derive(Default)]
-#[cfg_attr(test, derive(Clone, Debug, PartialEq))]
 pub(crate) struct SseEvent {
     pub name: String,
     pub data: String,
@@ -105,29 +104,18 @@ mod tests {
         .as_bytes();
         for size in 1..=raw.len() {
             let mut decoder = SseDecoder::default();
-            let mut events = Vec::new();
+            let mut expected =
+                [("delta", "雪🌷\n second:line"), ("", ""), ("", "[DONE]")].into_iter();
             for mut chunk in raw.chunks(size).map(Some).chain([None]) {
                 while let Some(event) = decoder.read(&mut chunk).unwrap() {
-                    events.push(event.clone());
+                    assert_eq!(
+                        Some((event.name.as_str(), event.data.as_str())),
+                        expected.next(),
+                        "chunk size {size}"
+                    );
                 }
             }
-            assert_eq!(
-                events,
-                vec![
-                    SseEvent {
-                        name: "delta".into(),
-                        data: "雪🌷\n second:line".into()
-                    },
-                    SseEvent {
-                        name: String::new(),
-                        data: "".into()
-                    },
-                    SseEvent {
-                        name: String::new(),
-                        data: "[DONE]".into()
-                    },
-                ]
-            );
+            assert_eq!(expected.next(), None, "chunk size {size}");
         }
     }
 

@@ -8,7 +8,7 @@ mod response;
 mod stream;
 
 pub(crate) use request::{send, WireRequest};
-pub(crate) use response::check_finish;
+pub(crate) use response::{check_error, check_finish};
 
 use crate::Error;
 use serde_json::Value;

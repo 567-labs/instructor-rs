@@ -11,10 +11,7 @@ pub struct BlockingBatch<T> {
 
 impl BlockingClient {
     pub fn batch<T: ResponseModel>(&self) -> Result<BlockingBatch<T>, Error> {
-        Ok(BlockingBatch {
-            runtime: self.runtime.clone(),
-            batch: self.client.batch()?,
-        })
+        self.batch_with_mode(self.client.config.provider().default_mode())
     }
 
     pub fn batch_with_mode<T: ResponseModel>(&self, mode: Mode) -> Result<BlockingBatch<T>, Error> {
