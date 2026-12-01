@@ -26,8 +26,6 @@ pub mod decisions;
 pub mod distillation;
 mod error;
 #[cfg(feature = "legacy-openai")]
-mod helpers;
-#[cfg(feature = "legacy-openai")]
 mod legacy;
 mod media;
 mod models;
