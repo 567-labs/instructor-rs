@@ -172,7 +172,12 @@ impl<T: ResponseModel> Batch<T> {
             ));
         }
         let opts = &mut req.options;
-        if !opts.contains_key("max_completion_tokens") && !opts.contains_key("max_output_tokens") {
+        let manual_thinking = self.provider() == Provider::Anthropic
+            && opts.get("thinking").is_some_and(|t| t["type"] == "enabled");
+        if !manual_thinking
+            && !opts.contains_key("max_completion_tokens")
+            && !opts.contains_key("max_output_tokens")
+        {
             opts.entry("max_tokens").or_insert(json!(1000));
         }
         if self.provider() == Provider::OpenAI
