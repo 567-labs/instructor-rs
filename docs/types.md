@@ -1,25 +1,27 @@
 # Design a response type
 
-Apply `#[model]` to your output type and each nested type you own. It derives Serde serialization and deserialization, JSON Schema through Schemars, Instructor validation, and a partial representation. Ordinary Rust field access, methods, and pattern matching work on the returned value. Add `#[derive(Debug)]` if you want to print the entire value.
+Apply `#[model]` to your output type and each nested type you own. Instructor derives a schema, Serde support, validation and a partial type. Add `#[derive(Debug)]` to print the whole value.
 
-## Port a Python type annotation
+## Choose the field types
 
-The Python call `client.create(response_model=Meeting, messages=...)` corresponds to `let meeting: Meeting = client.create(request)?;` or `client.create::<Meeting>(request)?` on a blocking client. On an async client, append `.await?` to the call. Rust also infers the output type from a function's return type.
+Use a struct for named fields, an enum for allowed choices and `Vec<T>` for a collection. With `let meeting: Meeting = client.create(request)?;`, the annotation selects your response type. On an async client, use `.await?`.
 
-| Python output | Rust output | Behavior |
-| --- | --- | --- |
-| `str`, `bool`, `int`, `float` | `String`, `bool`, an integer type, `f64` | The chosen integer type sets the accepted range. |
-| `list[Person]` | `Vec<Person>` | One result with the full list. |
-| `Person \| None` | `Option<Person>` | A nullable result. For required fields, see the recipe below. |
-| `dict[str, T]` | `BTreeMap<String, T>` or `HashMap<String, T>` | String keys with typed values. |
-| `BaseModel` or `TypedDict` | `#[model] struct` | Named fields with compile-time access. |
-| `Literal` or string enum | Unit variants of a `#[model] enum` | Each variant represents an allowed value. |
-| Discriminated union | Data-carrying enum with `#[serde(tag = "kind")]` | Match on the variant to access its fields. |
-| `Field(description=...)` | `///` on the field or `#[description("…")]` | Description appears in the schema. |
-| `Field(alias=...)` | `#[serde(rename = "wireName")]` | Rust uses the field name and the provider uses the wire name. |
-| `Partial[Meeting]` | `Partial<Meeting>` | Alias for the generated `MeetingPartial` snapshot type. |
+Serde reads an absent `Option<T>` field or JSON `null` as `None`. Use `#[serde(default)]` for a fallback when a key is missing. A `u16` accepts integers from 0 through 65535 and rejects quoted digits.
 
-Use `Option<T>` on a struct field when the fact may be missing. Serde reads an absent field or JSON `null` as `None`. By default a required field with no value fails deserialization. `#[serde(default)]` opts a field into a default when the key is missing. Values must fit the Rust field type. For example, a string containing digits fails deserialization into `u16`, as does an integer outside the range 0 through 65535.
+### Port a Python type annotation
+
+| Python | Rust |
+| --- | --- |
+| `str`, `bool`, `int`, `float` | `String`, `bool`, an integer type, `f64` |
+| `list[Person]` | `Vec<Person>` |
+| `Person \| None` | `Option<Person>` for an optional key. See below for a required key. |
+| `dict[str, T]` | `BTreeMap<String, T>` or `HashMap<String, T>` |
+| `BaseModel` or `TypedDict` | `#[model]` on a struct |
+| `Literal` or string enum | Unit variants of a `#[model]` enum |
+| Discriminated union | Enum with `#[serde(tag = "kind")]` |
+| `Field(description=...)` | `///` or `#[description("…")]` on the field |
+| `Field(alias=...)` | `#[serde(rename = "wireName")]` |
+| `Partial[Meeting]` | `Partial<Meeting>` |
 
 ### Require a field that accepts null
 
@@ -118,20 +120,9 @@ fn main() -> Result<(), Error> {
 
 For a sequence processed item by item, pass the element type to `create_iterable::<T>`. For a preview of a single object, pass the complete type to `create_partial::<T>`. [Streaming and partial types](streaming.md) · [Contextual validators](concepts.md)
 
-## Test increasingly complex response types
+## Model a shipment manifest
 
-Start with a scalar to verify that the client unwraps the generated value. Add fields, enum labels, and nested records to exercise the parts of the schema your application needs. Each row names a Python test under `tests/llm/test_core_providers/` and the corresponding Rust test. Rust runs the same assertion in `instructor/tests/support/generation.rs` against loopback fixtures and live endpoints. [Python extraction cases](https://github.com/567-labs/instructor/blob/0ab894f0661a6968b17e67cf5b7657f1fcb3b9f7/tests/llm/test_core_providers/test_basic_extraction.py) · [Python enum cases](https://github.com/567-labs/instructor/blob/0ab894f0661a6968b17e67cf5b7657f1fcb3b9f7/tests/llm/test_core_providers/test_model_complexity.py)
-
-| Response shape | Python → Rust | Test name in both suites | Expected output |
-| --- | --- | --- | --- |
-| Scalar | `int` → `i32` | `test_int` | The integer `42` |
-| Flat record | `User(BaseModel)` → `struct User` | `test_simple_extraction` | Jason, age 25 |
-| Finite choice | `ShipmentState(str, Enum)` → `enum ShipmentState` | `test_enum_extraction` | Wire label `in_transit`, decoded as `ShipmentState::InTransit` |
-| Collection | `list[User]` → `Vec<User>` | `test_list_extraction` | Alice, Bob, and Charlie with their ages |
-| Nested record | `UserWithAddress` → `struct UserWithAddress` | `test_nested_model_extraction` | John Doe and the street, city, and country in his address |
-| Collection of records with enum and nullable fields | `Manifest.packages: list[Package]` → `Vec<Package>` in a `Manifest` | `test_nested_enum_collection` | Two packages in order, each with a typed state. The first has an unknown carrier. |
-
-The manifest test uses `#[serde(rename_all = "snake_case")]` to keep the JSON labels identical to the Python enum values. Each package holds its own state and optional carrier. This example uses the model declarations from the test suite and parses a response locally.
+A `Manifest` contains a `Vec<Package>`. Each package has a typed state and an optional carrier. Use `#[serde(rename_all = "snake_case")]` to parse `in_transit` as `ShipmentState::InTransit`.
 
 ```rust
 use instructor_ai::{model, parse_response, Error};
@@ -157,7 +148,9 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-Run the offline checks from the workspace root. The first command runs all the cases against mock HTTP servers for six providers, including OpenAI's two generation APIs. The second isolates recovery from a bad enum label. Each mock sends `lost` for the second package, checks that the correction mentions the rejected label, and then sends `in_transit`. [Select a live counterpart](parity.md#opt-in-live-checks)
+### Test increasingly complex response types
+
+Run the offline cases from the checkout to try scalars, flat records, enums, lists, nested records and the manifest across six providers. The second test checks that a rejected `lost` label triggers a correction to `in_transit`. [Cases and expected replies](https://github.com/567-labs/instructor-rs/blob/278dcced36a2b5b076d7b1fd20606eaabc7a75de/instructor/tests/support/generation.json) · [Python extraction cases](https://github.com/567-labs/instructor/blob/0ab894f0661a6968b17e67cf5b7657f1fcb3b9f7/tests/llm/test_core_providers/test_basic_extraction.py) · [Python enum cases](https://github.com/567-labs/instructor/blob/0ab894f0661a6968b17e67cf5b7657f1fcb3b9f7/tests/llm/test_core_providers/test_model_complexity.py) · [Select a live counterpart](parity.md#opt-in-live-checks)
 
 ```sh
 cargo test -p instructor-ai --test providers complexity::

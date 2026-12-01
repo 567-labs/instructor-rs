@@ -32,11 +32,10 @@ struct Fact {
 }
 
 async fn margin(client: &Client, passages: &[String]) -> Result<Maybe<Fact>, Error> {
-    let prompt = format!(
-        "Find the margin and quote the evidence. If it is missing, explain why.\n{}",
-        passages.join("\n")
-    );
-    let request = Request::new(prompt).context(json!({"context": passages}));
+    let request = Request::new(
+        "Find the margin and quote the evidence. If it is missing, explain why.\n{{ context|join('\\n') }}",
+    )
+    .context(json!({"context": passages}));
     client.create(request).await
 }
 ```

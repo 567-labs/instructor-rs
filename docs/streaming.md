@@ -1,10 +1,10 @@
 # Stream typed output
 
-Use `create_partial::<Meeting>` to redraw a preview as fields arrive. Use `create_iterable::<Assignment>` to process assignments one at a time. The first call describes one object. The second describes **one item** of a collection. Both methods select streaming when building the provider request.
+Preview a meeting as its fields arrive with `create_partial::<Meeting>`. To process a list one assignment at a time, use `create_iterable::<Assignment>`.
 
 ## Watch a partial model take shape
 
-Apply `#[model]` to the complete model. It generates the corresponding `MeetingPartial` type. Import `instructor_ai::Partial` to write `Partial<Meeting>`, the equivalent of Python's `Partial[Meeting]`. Both Rust names refer to `<Meeting as PartialModel>::Partial`. The compiler knows which fields can be missing when you match on the event.
+`#[model]` generates a `MeetingPartial` type with optional fields. Import `instructor_ai::Partial` to refer to it as `Partial<Meeting>`.
 
 | Field on `Meeting` | Field on `MeetingPartial` |
 | --- | --- |
@@ -13,7 +13,7 @@ Apply `#[model]` to the complete model. It generates the corresponding `MeetingP
 | `organizer: Option<Person>` | `organizer: Option<PersonPartial>` |
 | `attendees: Vec<Person>` | `attendees: Option<Vec<PersonPartial>>` |
 
-For a partial venue, `city: Option<String>` can hold an unfinished string. A field with a Serde default can take that default before the value appears. Use `PartialEvent::Partial(snapshot)` for display. On successful completion, `PartialEvent::Complete(meeting)` holds an ordinary `Meeting` whose required fields are present and whose validators have passed.
+Display each `PartialEvent::Partial(snapshot)` as a preview. Its fields can repeat, change, or contain a Serde default before the value arrives. On success, zero or more previews lead to one `PartialEvent::Complete(meeting)` with a validated `Meeting`.
 
 Run the async example with `ANTHROPIC_API_KEY` set. For an external crate, add `tokio = { version = "1", features = ["macros", "rt"] }` and `futures-util = "0.3"` to your Cargo dependencies.
 
@@ -25,17 +25,11 @@ cargo run -p instructor-ai --example stream_partial -- anthropic/claude-haiku-5-
 --8<-- "instructor/examples/stream_partial.rs"
 ```
 
-Python's `client.create_partial(response_model=Meeting, ...)` exposes successive instances with fields filled in. Rust makes the transition to a validated result explicit. A successful stream yields zero or more previews followed by one `Complete`. Chunk boundaries determine preview frequency. A prefix can repeat a value or lack a representable enum variant. Partially received values may change as more tokens arrive.
-
-For a scalar, array, or union at the root, pass that type to `create_partial` directly. The client supplies the object envelope required by the provider and unwraps it in the stream. For example, a `Vec<Meeting>` produces snapshots of the accumulating list and one validated list on completion. Use `create_iterable::<Meeting>` to consume each meeting independently.
+You can also preview a scalar, array or union. With `create_partial::<Vec<Meeting>>`, each snapshot contains the list so far, and `Complete` holds the validated list.
 
 ## When nested validators run
 
-The decoder tracks the closing delimiter of each model, including models inside lists, maps and options. A preview can contain a normalized child while its parent still lacks required fields. If validation of a closed child fails, the stream yields an error and stops. Each preview starts from the accumulated source text. A validator can run again on later previews and on the final result, so keep it deterministic. The root validates at finalization.
-
-For a tagged enum, Rust uses the completed Serde discriminator to select which child models to validate. This works with internal tags (`{"kind":"counted",...}`), adjacent tags (`{"kind":"counted","payload":...}`) and external tags (`{"counted":...}`). Tags can follow the payload, and Serde aliases can identify the variant. If a prefix such as `"counted` could become `"counted_extra"`, the closing quote determines which validator applies. The enum's own validator waits for its enclosing braces to close.
-
-For example, a batch contains a list of entries. Each `counted` entry has a child model whose validator multiplies `n` by a context factor of 3. The three fragments below show when that transformation becomes visible.
+A nested model can validate as soon as its object closes, including inside a list, map or option. In the fragments below, the child validator multiplies `n` by 3. Each preview and the final result start from the original input, so keep validators deterministic.
 
 | Next fragment | Observed event |
 | --- | --- |
@@ -43,11 +37,11 @@ For example, a batch contains a list of entries. Each `counted` entry has a chil
 | `}` | `Partial` with `n = Some(6)`. The child has closed inside the open entry. |
 | `}]}` | `Complete` with `n = 6`. Final validation starts from the input value 2. |
 
-A field marked `#[serde(flatten)]` shares the enclosing object's braces. With one flattened struct or map, Rust follows its nested fields and excludes the parent's named fields and aliases. The flattened model's own checks run with its parent. Multiple flattened fields, untagged alternatives, and fields using a custom deserializer can require the complete enclosing model to resolve their input.
+A tagged enum needs a complete tag to select the child validator. Serde supports internal, adjacent and external tags, aliases and tags after the payload. The enum's own validator waits for the enclosing object. A flattened struct or map validates with its parent. Multiple flattened fields, untagged alternatives and custom deserializers can require the complete parent to resolve nested values.
 
-Python's tracker infers that an item is complete when it sees a subsequent sibling or completes the root. In a replay with `list[Counted | Raw]` at `b01fff4`, the entry remained a dictionary with `n = 2` during previews and became a `Counted` with `n = 6` at root validation. Rust's explicit tag and delimiter tracking make the normalized child available in the second fragment above. [Python tracker](https://github.com/567-labs/instructor/blob/b01fff4e01ecab2bdcea6ad24e795bc3f549b89d/instructor/v2/dsl/json_tracker.py) · [Python partial construction](https://github.com/567-labs/instructor/blob/b01fff4e01ecab2bdcea6ad24e795bc3f549b89d/instructor/v2/dsl/partial.py)
+In the Python replay at `b01fff4`, the child in `list[Counted | Raw]` kept `n = 2` until root validation. [Python tracker](https://github.com/567-labs/instructor/blob/b01fff4e01ecab2bdcea6ad24e795bc3f549b89d/instructor/v2/dsl/json_tracker.py) · [Python partial construction](https://github.com/567-labs/instructor/blob/b01fff4e01ecab2bdcea6ad24e795bc3f549b89d/instructor/v2/dsl/partial.py)
 
-Replay every split point of the tagged and flattened payloads, including an escaped tag and a tag arriving after the child, with the local tests.
+Run the local tests to replay tagged and flattened objects at every split point.
 
 ```sh
 cargo test -p instructor-ai --test partial_completeness
@@ -55,7 +49,7 @@ cargo test -p instructor-ai --test partial_completeness
 
 ## Replay fragments locally
 
-Use the same decoder with saved JSON fragments to test display logic. The strings are deltas in order, with the surrounding provider event envelopes already removed.
+Test your display with saved JSON fragments in arrival order. Remove the provider event envelopes first.
 
 ```sh
 cargo run -p instructor-ai --example replay
@@ -65,13 +59,13 @@ cargo run -p instructor-ai --example replay
 --8<-- "instructor/examples/replay.rs"
 ```
 
-For these three fragments, the first preview has `name = Some("Ad")` and an absent age. The second has `name = Some("Ada")`. The completed model contains `"Ada"` and `37`. The local variants are `streaming::partial` and `streaming::iterable` for iterators, with `partial_async` and `iterable_async` for async streams. Each input is a `Result`, allowing a source error to propagate at its position in the stream.
+The example previews `Ad`, then `Ada`, before completing with `Ada` and age `37`.
 
-To replay with the original validation context, pass it as the second argument to `streaming::partial_with_context(fragments, context)` or `streaming::iterable_with_context(fragments, context)`. For async sources, use `partial_async_with_context` or `iterable_async_with_context`.
+Use `streaming::partial` or `streaming::iterable` for iterators, and `partial_async` or `iterable_async` for async streams. Each input is a `Result`, so a source error propagates in order. Append `_with_context` to any of these functions to pass validation context, as in `streaming::partial_with_context(fragments, context)`.
 
 ## Process complete records
 
-Python's `client.create_iterable(response_model=Assignment, ...)` corresponds to `create_iterable::<Assignment>(request)`. Each yielded `Ok(assignment)` has passed validation, including any contextual validator. The parser can emit the first record while the model is still writing the next one. Run the blocking example with `OPENROUTER_API_KEY` set.
+Each `Ok(assignment)` has passed validation, including contextual checks. Run the blocking example with `OPENROUTER_API_KEY` set.
 
 ```sh
 cargo run -p instructor-ai --example stream_iterable -- openrouter/openai/gpt-6.2-sol
@@ -81,15 +75,14 @@ cargo run -p instructor-ai --example stream_iterable -- openrouter/openai/gpt-6.
 --8<-- "instructor/examples/stream_iterable.rs"
 ```
 
-On `BlockingClient`, consume either streaming method with a `for` loop. On `Client`, await the method, then consume items with `StreamExt::next().await`. To commit all records together, collect them into a `Result<Vec<_>, _>` on a blocking iterator, or use `TryStreamExt::try_collect` on an async stream. A later error can follow earlier validated records. For a single non-streaming request returning the entire list, use `create::<Vec<Assignment>>`.
+Use a `for` loop on a blocking iterator or `StreamExt::next().await` on an async stream. A later record may fail. To commit records together, collect into `Result<Vec<_>, _>` or use `TryStreamExt::try_collect`. For a non-streaming list, call `create::<Vec<Assignment>>`.
 
 ## Handle errors and cancellation
 
-- Check the result when opening the stream and each result during iteration. A provider rejection can surface at either stage. A parse or validation error before the first value is eligible for a correction under the request's retry policy.
-- An interrupted object, missing required field, failed validator, or terminal provider error ends the stream with `Err`. Save a partial model only when the `Complete` event arrives. The client returns errors during consumption directly to the caller, so already delivered records are processed once per stream.
-- Drop the iterator or stream to release its upstream response early. A loop that takes ownership of the iterator drops it on exit. For a stream stored in a variable, use `drop(updates)` or let it leave scope.
-- Native modes can yield fields incrementally. In `MarkdownJson` mode, the single-model decoder waits for the end to select the last complete JSON candidate. For collections it prefers fenced values, emitting each when its enclosing object or array closes, and uses bare candidates at the end when no fence appears.
+- Check for errors when opening the stream and at each item. Parse and validation failures can trigger retries until the first value arrives. Subsequent failures terminate the stream.
+- Persist a single object on `Complete`. An interrupted response can yield previews followed by an error. On OpenAI, OpenRouter and Mistral Responses, completion requires the provider's `response.completed` event and final validation.
+- Drop the iterator or stream to release the upstream response early.
 
-On OpenAI, OpenRouter, and Mistral, `create_partial` reads text or function arguments as they arrive through the Responses API. A successful `response.completed` event and final validation produce `PartialEvent::Complete`. A stream that stops before completion can return an error after delivering previews.
+In `MarkdownJson` mode, a single model waits until the end for the last complete JSON candidate. Collections yield fenced values as their enclosing objects or arrays close, or bare values at the end when the response has no fence.
 
-The decoder accepts JSON split within strings, escapes, and nested values. A collection can be a bare array or a `{"tasks": [...]}` envelope. With `.with_chat_completions()` and tool mode, `create_iterable` tracks interleaved argument fragments by call index. For a typed enum of distinct named tools, use `create_parallel`. [Parallel tools](parallel.md) · [Providers](providers.md) · [Response types](types.md) · [Python comparison](parity.md)
+A collection can arrive as a bare array or a `{"tasks": [...]}` envelope. With `.with_chat_completions()` and tool mode, `create_iterable` handles interleaved arguments. Use `create_parallel` for distinct named tools. [Parallel tools](parallel.md) · [Providers](providers.md) · [Response types](types.md) · [Python comparison](parity.md)
