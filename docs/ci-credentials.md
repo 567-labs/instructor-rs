@@ -8,7 +8,9 @@ Use `scripts/paired_replay.py` to run the same 75 Rust tests and 75 Python selec
 
 ### Prepare the two checkouts
 
-Use an existing Rust toolchain, Python 3.11, Git and uv. From a fresh Rust checkout, prepare the pinned Python environment and Cargo dependency cache once with network access. The reference SHA comes from the paired workflow. If you already have the clean Python checkout and caches, start at the replay command.
+Use an existing Rust toolchain, Python 3.11, Git and uv. From a fresh Rust checkout, prepare the pinned Python environment and Cargo dependency cache once with network access. The paired workflow pins Python at `06b5779`, which counts requests in the retry test and uses the Cohere v2 schema field. Fetch it by SHA from the upstream repository. Its review branch is on the existing Python fork. [Python changes](https://github.com/jxnl-oai/instructor/compare/e24f62c3fc451f76d6dad76b590a40fa73dfb7d7...06b577966efe31bc4943dabf9234010aa8e06721)
+
+If you already have the clean Python checkout and caches, start at the replay command.
 
 ```sh
 ref=../instructor-reference
@@ -52,12 +54,12 @@ Forty pairs use different generation protocols. Rust calls Responses for the Ope
 
 | Python reference | Assertion pairs passed | Operations matched | Identical trace summaries | Rust / Python requests |
 | --- | ---: | ---: | ---: | ---: |
-| Paired CI pin `0ab894f` | 75 / 75 | 74 / 75 | 35 / 75 | 82 / 81 |
+| Earlier CI pin `0ab894f` | 75 / 75 | 74 / 75 | 35 / 75 | 82 / 81 |
 | Local retry-test revision `0d5558b` | 75 / 75 | 75 / 75 | 35 / 75 | 82 / 82 |
 
 The runs exercised Rust revision `c7dcb29` on a Linux network with only loopback enabled. The 14 streaming pairs received 112 native events in Rust and 68 in Python. The tests check the final typed result or the emitted records. Rust also checks for a partial name before the age arrives. For an end-to-end check of incremental delivery, a separate HTTP test waits until the application receives the preview before sending the next fragment. [Incremental delivery test](https://github.com/567-labs/instructor-rs/pull/51)
 
-In the pinned Gemini case, `google-genai` 2.8.0 invokes the model validator on the first reply and catches its error. Python Instructor validates the same reply again. This satisfies the test’s two-validation assertion after one HTTP request. Rust sends a second request with feedback. The replay labels this case as a known difference on the pinned revision. Add `--strict` to fail on it. The default run fails on unexpected operation differences, fixture errors, skips or failing assertions. Earlier replay results used matching endpoint paths for all 75 pairs. [Pinned retry test](https://github.com/567-labs/instructor/blob/0ab894f0661a6968b17e67cf5b7657f1fcb3b9f7/tests/llm/test_core_providers/test_retries.py) · [Earlier replay](https://github.com/567-labs/instructor-rs/blob/179ddb5db5c334e1f55380ec2cb2d6b75cc5d336/docs/ci-credentials.md#inspect-the-gemini-retry-result)
+In the earlier Gemini case at `0ab894f`, `google-genai` 2.8.0 invokes the model validator on the first reply and catches its error. Python Instructor validates the same reply again. This satisfies the test’s two-validation assertion after one HTTP request. Rust sends a second request with feedback. The replay labels this case as a known difference on the pinned revision. Add `--strict` to fail on it. The default run fails on unexpected operation differences, fixture errors, skips or failing assertions. Earlier replay results used matching endpoint paths for all 75 pairs. [Pinned retry test](https://github.com/567-labs/instructor/blob/0ab894f0661a6968b17e67cf5b7657f1fcb3b9f7/tests/llm/test_core_providers/test_retries.py) · [Earlier replay](https://github.com/567-labs/instructor-rs/blob/179ddb5db5c334e1f55380ec2cb2d6b75cc5d336/docs/ci-credentials.md#inspect-the-gemini-retry-result)
 
 The candidate Python test counts completion attempts using the `completion:kwargs` hook and rejects every validation of the first completion. Both clients then perform a reask with feedback. To compare a local candidate, point `--python-repo` to its clean checkout and set `--python-revision` to the full commit SHA. Use its locked dependencies and add `--strict --isolate-network` to repeat the second comparison on Linux.
 
@@ -65,7 +67,7 @@ Run the transport and reporting checks from the Rust root with `"$ref/.venv/bin/
 
 ## Run the same contracts in both languages
 
-**Paired live contracts** selects 75 pairs. Each pair runs one Rust test and one exact pytest node with the same key, model and user prompt. Both check the typed result. The models below come from the Python test revision `0ab894f`. Rust uses its current generation APIs. For model IDs to use in a new application, see the provider guide. [Rust providers](providers.md) · [Python test models](https://github.com/567-labs/instructor/blob/0ab894f0661a6968b17e67cf5b7657f1fcb3b9f7/tests/llm/shared_config.py) · [Python guide models at the pin](https://github.com/567-labs/instructor/blob/0ab894f0661a6968b17e67cf5b7657f1fcb3b9f7/tests/llm/test_current_doc_models.py)
+**Paired live contracts** selects 75 pairs. Each pair runs one Rust test and one exact pytest node with the same key, model and user prompt. Both check the typed result. The models below come from the Python test revision `06b5779`. Rust uses its current generation APIs. For model IDs to use in a new application, see the provider guide. [Rust providers](providers.md) · [Python test models](https://github.com/567-labs/instructor/blob/06b577966efe31bc4943dabf9234010aa8e06721/tests/llm/shared_config.py) · [Python guide models at the pin](https://github.com/567-labs/instructor/blob/06b577966efe31bc4943dabf9234010aa8e06721/tests/llm/test_current_doc_models.py)
 
 Each generation route has nine cases covering an integer, an object, an enum, a list, a nested object, a collection with nested enums and nullable fields, a validation retry, a partial stream and an iterable stream. Six routes also extract a record using the Python guide’s model. With six Decisions cases, a complete run executes 150 tests. Each language sends its own billable requests, including reasks. To check a model from the Rust provider guide, run one test directly with Cargo. To check a different model, set the local Rust override. The paired runners select the comparison model for each Rust test. [Run a selected Rust test](parity.md#opt-in-live-checks)
 
@@ -81,7 +83,7 @@ Each generation route has nine cases covering an integer, an object, an enum, a 
 
 The optional `GOOGLE_GENAI_MODEL` secret overrides the Gemini core model for both languages. It accepts the `google/` prefix. A local `INSTRUCTOR_LIVE_…_MODEL` override selects the Rust model for all cases within that provider. Use the model ID without the provider prefix. For OpenRouter, keep the routed provider in the ID, for example `openai/gpt-6.2-sol`.
 
-Each Decisions route runs one async and one blocking ticket classification. Both check the choice, probability, scaled score and raw distributions. The Rust suite and paired runner use Jev 1.14 on OpenRouter. The runner sets `OPENROUTER_DECISIONS_MODEL` for the Python test, whose default at the reference revision is 1.13. To choose a different model for a paired run, set the override as an Actions variable in the calling repository. For a local Rust test, export the same variable. [Python Decisions models](https://github.com/567-labs/instructor/blob/0ab894f0661a6968b17e67cf5b7657f1fcb3b9f7/tests/llm/test_decisions/conftest.py) · [Decisions guide](decisions.md)
+Each Decisions route runs one async and one blocking ticket classification. Both check the choice, probability, scaled score and raw distributions. The Rust suite and paired runner use Jev 1.14 on OpenRouter. The runner sets `OPENROUTER_DECISIONS_MODEL` for the Python test, whose default at the reference revision is 1.13. To choose a different model for a paired run, set the override as an Actions variable in the calling repository. For a local Rust test, export the same variable. [Python Decisions models](https://github.com/567-labs/instructor/blob/06b577966efe31bc4943dabf9234010aa8e06721/tests/llm/test_decisions/conftest.py) · [Decisions guide](decisions.md)
 
 | Rust async test | Rust blocking test | Comparison model | Override for both clients |
 | --- | --- | --- | --- |
