@@ -117,7 +117,7 @@ enum Adjacent {
 #[model]
 enum External {
     #[serde(rename = "row")]
-    Row(Count, Count),
+    Row(#[serde(skip)] (), Count, Count),
 }
 
 #[model]
@@ -141,12 +141,12 @@ fn adjacent_newtype_and_external_tuple_follow_payload_delimiters() {
         panic!()
     };
     assert!(
-        matches!(next.b, Some(ExternalPartial::Row(Some(a),Some(b))) if a.n==Some(6) && b.n==Some(4))
+        matches!(next.b, Some(ExternalPartial::Row(None,Some(a),Some(b))) if a.n==Some(6) && b.n==Some(4))
     );
     let PartialEvent::Complete(last) = events.next().unwrap().unwrap() else {
         panic!()
     };
-    assert!(matches!(last.b,External::Row(a,b) if a.n==6 && b.n==8));
+    assert!(matches!(last.b,External::Row((),a,b) if a.n==6 && b.n==8));
 }
 
 #[model]
