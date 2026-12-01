@@ -60,7 +60,9 @@ fn main() -> Result<(), Error> {
 
 Use `ProviderConfig::new(Provider::Anthropic, model, api_key)` for an explicitly supplied credential. To use a compatible endpoint or a local test server, pass its base including the API version to `with_base_url`, for example `http://localhost:8080/v1` for an OpenAI-compatible endpoint. The client appends the operation path and sends the configured credential there.
 
-To reuse an existing transport and connection pool, pass a Reqwest client to `Client::with_http_client(config, http.clone())?`. Use `BlockingClient::from_client(client)?` to wrap a configured client for callers outside an async runtime.
+To share custom HTTP settings across models, pass a Reqwest 0.12 builder to `instructor_ai::HttpTransport::new(builder)?`. Call `transport.client(config)?` for each model. The clients share a pool and return an HTTP error on redirects. For a synchronous caller, use `BlockingClient::from_client(client)?`.
+
+When upgrading Anthropic or Gemini, pass the builder to `HttpTransport::new` before you call `.build()`. Instructor sets the redirect policy there to keep the provider key at your configured endpoint. For OpenAI, OpenRouter, Mistral and Cohere, `Client::with_http_client(config, http.clone())?` also accepts a prebuilt client. That client controls redirects and may forward your prompt and custom headers. Set `.redirect(reqwest::redirect::Policy::none())` on its builder to keep them at the original endpoint.
 
 ### Allow an optional field to be omitted
 

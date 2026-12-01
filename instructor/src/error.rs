@@ -1,7 +1,7 @@
 use serde_json::Value;
 use thiserror::Error;
 
-/// Diagnostics for one rejected HTTP request. The error retains the full body.
+/// Diagnostics for one rejected HTTP request.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HttpErrorDetails {
     pub status: u16,
@@ -9,6 +9,31 @@ pub struct HttpErrorDetails {
     pub request_id: Option<String>,
     /// Provider error code, or error type when no code field is present.
     pub code: Option<String>,
+}
+
+/// A rejected HTTP request whose response body could not be read.
+#[derive(Debug, Error)]
+#[error("HTTP {} response body: {source}", .details.status)]
+pub struct HttpBodyError {
+    pub details: HttpErrorDetails,
+    pub source: reqwest::Error,
+}
+
+impl HttpBodyError {
+    pub(crate) fn new(
+        status: reqwest::StatusCode,
+        request_id: Option<String>,
+        source: reqwest::Error,
+    ) -> Self {
+        Self {
+            details: HttpErrorDetails {
+                status: status.as_u16(),
+                request_id,
+                code: None,
+            },
+            source,
+        }
+    }
 }
 
 impl HttpErrorDetails {
@@ -82,6 +107,8 @@ pub enum Error {
     Configuration(String),
     #[error("HTTP transport: {0}")]
     Transport(#[from] reqwest::Error),
+    #[error(transparent)]
+    HttpBody(#[from] HttpBodyError),
     #[error("HTTP {status}: {body}")]
     Http {
         status: u16,
@@ -113,6 +140,7 @@ impl Error {
     /// The provider code is decoded from the saved response body on demand.
     pub fn http_details(&self) -> Option<HttpErrorDetails> {
         match self {
+            Self::HttpBody(err) => Some(err.details.clone()),
             Self::Http {
                 status,
                 body,

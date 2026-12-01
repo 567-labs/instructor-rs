@@ -106,7 +106,7 @@ When corrections stop, `Error::Retry` includes a `StopReason`, the optional cumu
 
 ## Diagnose a failed HTTP request
 
-For an incident report, call `error.http_details()` to recover the status, provider request ID and machine-readable code. This works for generation, opening a stream, moderation, batch operations and `DecisionError`. On `Error::Retry` it examines the final attempt. To inspect an earlier failure, call `attempt.error.http_details()` on that entry in `attempts`.
+Call `error.http_details()` to get the HTTP status, request ID and provider code for generation, streaming, moderation, batches and Decisions. If the error body is cut short, your retry policy can still use the status and request ID from the headers. Match `Error::HttpBody(err)` or `DecisionError::HttpBody(err)` to inspect the read failure in `err.source`. After retries, `http_details()` examines the final attempt. For an earlier failure, call `attempt.error.http_details()`.
 
 ```rust
 use instructor_ai::Error;

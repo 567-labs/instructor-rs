@@ -756,6 +756,46 @@ fn metadata_separates_cumulative_usage_from_provider_envelope_and_cached_usage()
 }
 
 #[tokio::test]
+async fn custom_transport_keeps_provider_keys_at_the_configured_origin() {
+    let mut origin = Server::new_async().await;
+    let mut destination = Server::new_async().await;
+    let away = destination
+        .mock("POST", "/away")
+        .expect(0)
+        .create_async()
+        .await;
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert("x-tenant", "app".parse().unwrap());
+    let builder = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::limited(3))
+        .default_headers(headers);
+    let transport = instructor_ai::HttpTransport::new(builder).unwrap();
+    for (provider, header) in [
+        (Provider::Anthropic, "x-api-key"),
+        (Provider::Google, "x-goog-api-key"),
+    ] {
+        let config = ProviderConfig::new(provider, "model", "fixture").with_base_url(origin.url());
+        assert!(matches!(
+            Client::with_http_client(config.clone(), reqwest::Client::new()),
+            Err(Error::Configuration(msg)) if msg.contains("HttpTransport")
+        ));
+        let client = transport.client(config).unwrap();
+        let redirect = origin
+            .mock("POST", Matcher::Any)
+            .match_header(header, "fixture")
+            .match_header("x-tenant", "app")
+            .with_status(307)
+            .with_header("location", &format!("{}/away", destination.url()))
+            .create_async()
+            .await;
+        let err = client.create_raw("query").await.unwrap_err();
+        redirect.assert_async().await;
+        away.assert_async().await;
+        assert_eq!(err.http_details().unwrap().status, 307);
+    }
+}
+
+#[tokio::test]
 async fn removing_client_hooks_preserves_concurrent_clones_and_request_hooks() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let mut server = Server::new_async().await;

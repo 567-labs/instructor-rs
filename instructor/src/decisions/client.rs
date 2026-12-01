@@ -59,11 +59,13 @@ impl DecisionsConfig {
         self.with_blocking_client(client)
     }
 
-    /// Reuse a transport by passing a cheap clone of its handle.
+    /// Reuse a client and its redirect policy. Use `reqwest::redirect::Policy::none()`
+    /// when building the client to keep the request body at the configured endpoint.
     pub fn with_client(self, client: reqwest::Client) -> Result<DecisionsClient, DecisionError> {
         self.finish(client)
     }
 
+    /// Reuse a blocking client with its own redirect policy. See [Self::with_client].
     pub fn with_blocking_client(
         self,
         client: blocking::Client,
@@ -178,7 +180,7 @@ impl DecisionsClient {
         }
         let response = builder.send().await?;
         let failure = http_failure(response.status(), response.headers());
-        finish(prepared, failure, &response.bytes().await?)
+        finish(prepared, failure, response.bytes().await)
     }
 }
 
@@ -230,22 +232,24 @@ impl BlockingDecisionsClient {
         }
         let response = builder.send()?;
         let failure = http_failure(response.status(), response.headers());
-        finish(prepared, failure, &response.bytes()?)
+        finish(prepared, failure, response.bytes())
     }
 }
 
 fn finish<T: DecisionModel>(
     prepared: PreparedDecision<T>,
     failure: Option<(StatusCode, Option<String>)>,
-    bytes: &[u8],
+    bytes: Result<impl AsRef<[u8]>, reqwest::Error>,
 ) -> Result<(T, Value), DecisionError> {
     if let Some((status, request_id)) = failure {
+        let body =
+            bytes.map_err(|err| crate::HttpBodyError::new(status, request_id.clone(), err))?;
         return Err(DecisionError::Http {
             status,
-            body: bytes.to_vec(),
+            body: body.as_ref().to_vec(),
             request_id,
         });
     }
-    let raw = serde_json::from_slice(bytes).map_err(DecisionError::Json)?;
+    let raw = serde_json::from_slice(bytes?.as_ref())?;
     Ok((prepared.parse(&raw)?, raw))
 }

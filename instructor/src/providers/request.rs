@@ -31,7 +31,10 @@ pub(crate) async fn send(request: reqwest::RequestBuilder) -> Result<reqwest::Re
     {
         return Err(Error::Http {
             status: status.as_u16(),
-            body: response.text().await?,
+            body: response
+                .text()
+                .await
+                .map_err(|err| crate::HttpBodyError::new(status, request_id.clone(), err))?,
             request_id,
         });
     }

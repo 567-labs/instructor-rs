@@ -43,6 +43,26 @@ impl<T> Completion<T> {
 #[derive(Clone)]
 pub struct HookHandle(std::sync::Weak<Callback>);
 
+/// A shared connection pool that sends provider requests only to the configured endpoint.
+#[derive(Clone)]
+pub struct HttpTransport(reqwest::Client);
+
+impl HttpTransport {
+    /// Build a transport with your Reqwest settings and redirects disabled.
+    pub fn new(builder: reqwest::ClientBuilder) -> Result<Self, Error> {
+        Ok(Self(
+            builder
+                .redirect(reqwest::redirect::Policy::none())
+                .build()?,
+        ))
+    }
+
+    /// Bind a model to this transport. Clients share its connection pool.
+    pub fn client(&self, config: ProviderConfig) -> Result<Client, Error> {
+        Client::configured(config, self.0.clone())
+    }
+}
+
 /// Asynchronous client. Clones share a connection pool and optional response cache.
 #[derive(Clone)]
 pub struct Client {
@@ -64,17 +84,29 @@ impl Client {
 
     /// Configure the timeout for each HTTP attempt including its response body.
     pub fn with_timeout(config: ProviderConfig, timeout: Duration) -> Result<Self, Error> {
-        let http = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(timeout)
-            .build()?;
-        Self::with_http_client(config, http)
+        let http = HttpTransport::new(reqwest::Client::builder().timeout(timeout))?;
+        Self::configured(config, http.0)
     }
 
-    /// Reuse a configured HTTP client, including its connection pool, headers,
-    /// timeout and redirect policy. For cache sharing, use a namespace
-    /// specific to any additional credentials or tenant headers.
+    /// Reuse a prebuilt Reqwest client for a bearer-token provider. The
+    /// caller controls redirects, including forwarding the body and custom
+    /// headers. For Anthropic and Google, use [HttpTransport] to keep the
+    /// provider key at the configured endpoint. For cache sharing, use a
+    /// namespace specific to any additional credentials or tenant headers.
     pub fn with_http_client(config: ProviderConfig, http: reqwest::Client) -> Result<Self, Error> {
+        if matches!(
+            config.provider(),
+            crate::Provider::Anthropic | crate::Provider::Google
+        ) {
+            return Err(Error::Configuration(format!(
+                "Use HttpTransport::new(builder)?.client(config) to disable redirects for {} key headers",
+                config.provider()
+            )));
+        }
+        Self::configured(config, http)
+    }
+
+    fn configured(config: ProviderConfig, http: reqwest::Client) -> Result<Self, Error> {
         config.validate()?;
         Ok(Self {
             config,
