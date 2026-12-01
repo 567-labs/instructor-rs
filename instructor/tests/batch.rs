@@ -75,7 +75,7 @@ fn per_provider_preparation_and_defaults() {
             assert_eq!(params["tools"][0]["name"], "extract_data");
             assert_eq!(
                 params["tool_choice"],
-                json!({"type":"tool","name":"extract_data"})
+                json!({"type":"tool","name":"extract_data","disable_parallel_tool_use":true})
             );
             let schema = &params["tools"][0]["input_schema"];
             assert_eq!(schema["title"], "Amount");
@@ -439,13 +439,13 @@ async fn second_file_failure_leaves_existing_file_and_download_is_recoverable() 
             })
             .to_string(),
         )
-        .expect(2)
+        .expect(3)
         .create_async()
         .await;
     let output = server
         .mock("GET", "/v1/files/out/content")
         .with_body(good().to_string())
-        .expect(2)
+        .expect(3)
         .create_async()
         .await;
     let bad = server
@@ -463,6 +463,18 @@ async fn second_file_failure_leaves_existing_file_and_download_is_recoverable() 
     assert_eq!(std::fs::read_to_string(&dest).unwrap(), "original");
     bad.assert_async().await;
     bad.remove_async().await;
+    let range = server
+        .mock("GET", "/v1/files/err/content")
+        .with_status(206)
+        .with_header("content-range", "bytes 0-2/1000")
+        .with_body("abc")
+        .create_async()
+        .await;
+    let err = batch.download("job", &dest).await.unwrap_err();
+    assert!(err.to_string().contains("206"));
+    assert_eq!(std::fs::read_to_string(&dest).unwrap(), "original");
+    range.assert_async().await;
+    range.remove_async().await;
     let errors = server
         .mock("GET", "/v1/files/err/content")
         .with_body(error().to_string())
@@ -480,6 +492,45 @@ async fn second_file_failure_leaves_existing_file_and_download_is_recoverable() 
 
 fn anth_success(reason: &str, blocks: Value) -> Value {
     json!({"custom_id":"ok","result":{"type":"succeeded","message":{"stop_reason":reason,"content":blocks}}})
+}
+
+#[test]
+fn anthropic_named_choices_match_the_declared_tool() {
+    let batch = client(Provider::Anthropic).batch::<Amount>().unwrap();
+    let prepare = |name| {
+        batch.prepare([Request::new("extract").option(
+            "tool_choice",
+            json!({
+                "type":"tool", "name":name, "disable_parallel_tool_use":false
+            }),
+        )])
+    };
+    for name in ["Amount", "extract_data"] {
+        let params = &lines(&prepare(name).unwrap())[0]["params"];
+        assert_eq!(params["tool_choice"]["name"], params["tools"][0]["name"]);
+        assert_eq!(params["tool_choice"]["disable_parallel_tool_use"], false);
+    }
+    assert!(matches!(prepare("missing"), Err(Error::Configuration(_))));
+}
+
+#[test]
+fn anthropic_rejects_duplicate_and_foreign_calls() {
+    let batch = client(Provider::Anthropic).batch::<Amount>().unwrap();
+    let call = |name, value| json!({"type":"tool_use","name":name,"input":{"value":value}});
+    for (calls, expected) in [
+        (
+            json!([call("extract_data", 1), call("extract_data", 2)]),
+            "exactly one",
+        ),
+        (
+            json!([call("Amount", 1), {"type":"text","text":"{\"value\":2}"}]),
+            "extract_data",
+        ),
+    ] {
+        let rows = batch.parse(&anth_success("tool_use", calls).to_string());
+        let err = rows[0].result.as_ref().unwrap_err();
+        assert!(err.message.contains(expected), "{err}");
+    }
 }
 
 #[tokio::test]
@@ -572,22 +623,48 @@ fn mistral_file_jobs_and_deletion() {
     submit.assert();
     let status = server
         .mock("GET", "/v1/batch/jobs/job")
-        .with_body(r#"{"id":"job","status":"SUCCESS","output_file":"out","succeeded_requests":1}"#)
+        .with_body(
+            json!({
+                "id":"job","status":"SUCCESS","output_file":"out","succeeded_requests":1,
+                "error_file":"err","failed_requests":1
+            })
+            .to_string(),
+        )
         .create();
     let output = server
         .mock("GET", "/v1/files/out/content")
         .with_body(good().to_string())
         .create();
-    assert_eq!(
-        batch.results(&id).unwrap()[0]
-            .result
-            .as_ref()
-            .unwrap()
-            .value,
-        23
-    );
+    let errors = server
+        .mock("GET", "/v1/files/err/content")
+        .with_body(error().to_string())
+        .expect(3)
+        .create();
+    let rows = batch.results(&id).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].custom_id.as_deref(), Some("bill_1"));
+    assert_eq!(rows[0].result.as_ref().unwrap().value, 23);
+    assert_eq!(rows[1].custom_id.as_deref(), Some("bad"));
+    assert_eq!(rows[1].result.as_ref().unwrap_err().message, "retry later");
     status.assert();
     output.assert();
+    status.remove();
+    for state in ["SUCCESS", "FAILED"] {
+        let status = server
+            .mock("GET", "/v1/batch/jobs/job")
+            .with_body(
+                json!({
+                    "id":"job","status":state,"output_file":null,"succeeded_requests":0,
+                    "error_file":"err","failed_requests":1
+                })
+                .to_string(),
+            )
+            .create();
+        assert_eq!(lines(&batch.results_raw(&id).unwrap()), vec![error()]);
+        status.assert();
+        status.remove();
+    }
+    errors.assert();
     let delete = server
         .mock("DELETE", "/v1/batch/jobs/job")
         .with_status(204)
@@ -605,7 +682,7 @@ fn reader_matches_string_parser_for_each_provider() {
         let (ok, bad) = if provider == Provider::Anthropic {
             (
                 json!({"custom_id":"bill_1","result":{"type":"succeeded","message":{
-                    "content":[{"type":"tool_use","input":{"value":23}}]
+                    "content":[{"type":"tool_use","name":"extract_data","input":{"value":23}}]
                 }}}),
                 json!({"custom_id":"bad","result":{"type":"errored","error":{
                     "type":"rate_limited","message":"retry later"

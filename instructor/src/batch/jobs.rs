@@ -257,13 +257,17 @@ impl<T: ResponseModel> Batch<T> {
             Provider::Anthropic if job.status == "ended" => {
                 Ok(vec![format!("{}/results", self.path(id)?)])
             }
-            Provider::Mistral if job.status == "SUCCESS" => {
-                if job.request_counts["succeeded"] == 0
-                    && job.request_counts["failed"].as_u64().unwrap_or(0) > 0
-                {
-                    return Err(Error::Provider("all Mistral requests failed".into()));
-                }
-                Ok(vec![file_path(text(&job.raw, "output_file")?)?])
+            Provider::Mistral
+                if matches!(
+                    job.status.as_str(),
+                    "SUCCESS" | "FAILED" | "TIMEOUT_EXCEEDED" | "CANCELLED"
+                ) =>
+            {
+                result_files(&job, Provider::Mistral)
+                    .ok_or_else(|| unavailable(&job))?
+                    .into_iter()
+                    .map(file_path)
+                    .collect()
             }
             _ => Err(unavailable(&job)),
         }
@@ -274,7 +278,7 @@ impl<T: ResponseModel> Batch<T> {
             if !matches!(job.status.as_str(), "completed" | "expired" | "cancelled") {
                 return Err(unavailable(&job));
             }
-            if let Some(files) = openai_files(&job) {
+            if let Some(files) = result_files(&job, Provider::OpenAI) {
                 return files.into_iter().map(file_path).collect();
             }
             if attempt < 10 {
@@ -297,6 +301,12 @@ impl<T: ResponseModel> Batch<T> {
         let mut separator = false;
         for path in paths {
             let mut response = send(self.api(Method::GET, &path)?).await?;
+            if response.status() != reqwest::StatusCode::OK {
+                return Err(Error::Protocol(format!(
+                    "expected HTTP 200 for batch results, received {}",
+                    response.status()
+                )));
+            }
             if separator {
                 block.push(b'\n');
                 separator = false;
@@ -321,7 +331,7 @@ impl<T: ResponseModel> Batch<T> {
         Ok(())
     }
 
-    /// Retrieve every available record, including OpenAI's separate errors file.
+    /// Retrieve every available record, including separate error files.
     pub async fn results_raw(&self, id: &str) -> Result<String, Error> {
         let mut bytes = Vec::new();
         self.copy_results(self.result_paths(id).await?, &mut bytes)
@@ -359,9 +369,14 @@ fn unavailable(job: &BatchJob) -> Error {
     ))
 }
 
-fn openai_files(job: &BatchJob) -> Option<Vec<&str>> {
+fn result_files(job: &BatchJob, provider: Provider) -> Option<Vec<&str>> {
+    let keys = if provider == Provider::Mistral {
+        [("output_file", "succeeded"), ("error_file", "failed")]
+    } else {
+        [("output_file_id", "completed"), ("error_file_id", "failed")]
+    };
     let mut files = Vec::new();
-    for (file_key, count_key) in [("output_file_id", "completed"), ("error_file_id", "failed")] {
+    for (file_key, count_key) in keys {
         match job.raw[file_key].as_str().filter(|s| !s.is_empty()) {
             Some(id) if !files.contains(&id) => files.push(id),
             None if job.request_counts[count_key].as_u64().unwrap_or(0) > 0 => return None,
@@ -379,19 +394,20 @@ mod tests {
     use super::*;
     #[test]
     fn discovery_waits_for_expected_files_and_deduplicates() {
+        let provider = Provider::OpenAI;
         let mut job = BatchJob {
             id: "1".into(),
             status: "completed".into(),
             request_counts: json!({"completed":1,"failed":1}),
             raw: json!({"output_file_id":"both"}),
         };
-        assert!(openai_files(&job).is_none());
+        assert!(result_files(&job, provider).is_none());
         job.raw["error_file_id"] = "both".into();
-        assert_eq!(openai_files(&job).unwrap(), vec!["both"]);
+        assert_eq!(result_files(&job, provider).unwrap(), vec!["both"]);
         job.raw = json!({});
         job.request_counts = json!({"completed":0,"failed":0});
-        assert!(openai_files(&job).is_none());
+        assert!(result_files(&job, provider).is_none());
         job.status = "cancelled".into();
-        assert!(openai_files(&job).unwrap().is_empty());
+        assert!(result_files(&job, provider).unwrap().is_empty());
     }
 }

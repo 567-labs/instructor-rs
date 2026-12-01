@@ -186,11 +186,13 @@ impl<T: ResponseModel> Batch<T> {
         let content = body["content"]
             .as_array()
             .ok_or_else(|| Error::Protocol("missing message content".into()))?;
-        if let Some(tool) = content.iter().find(|c| c["type"] == "tool_use") {
-            let input = tool
-                .get("input")
-                .ok_or_else(|| Error::Protocol("missing tool input".into()))?;
-            return self.schema.parse(&input.to_string(), context);
+        let mut calls = content
+            .iter()
+            .filter(|c| c["type"] == "tool_use")
+            .peekable();
+        if calls.peek().is_some() {
+            let input = crate::providers::single_call(calls, ANTHROPIC_TOOL, "input")?;
+            return self.schema.parse(&input, context);
         }
         // Some historical jobs contain text blocks instead of tool calls.
         for text in content

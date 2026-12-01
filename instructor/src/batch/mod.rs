@@ -40,6 +40,7 @@ use std::{collections::HashSet, io::Write, marker::PhantomData, path::Path, sync
 
 const RESPONSES: &str = "/v1/responses";
 const CHAT_COMPLETIONS: &str = "/v1/chat/completions";
+const ANTHROPIC_TOOL: &str = "extract_data";
 
 /// Provider-specific options for job creation.
 #[derive(Debug, Clone, Default)]
@@ -207,8 +208,18 @@ impl<T: ResponseModel> Batch<T> {
         match self.provider() {
             Provider::Anthropic => {
                 if config.mode() == Mode::Tools {
+                    if body["tool_choice"]["type"] == "tool" {
+                        let name = &body["tool_choice"]["name"];
+                        if name != ANTHROPIC_TOOL && *name != body["tools"][0]["name"] {
+                            return Err(Error::Configuration(format!(
+                                "Unknown batch tool {name}. Use {ANTHROPIC_TOOL} or {}",
+                                body["tools"][0]["name"]
+                            )));
+                        }
+                        body["tool_choice"]["name"] = ANTHROPIC_TOOL.into();
+                    }
                     let tool = &mut body["tools"][0];
-                    tool["name"] = "extract_data".into();
+                    tool["name"] = ANTHROPIC_TOOL.into();
                     tool["description"] =
                         format!("Extract data matching the {} schema", T::model_name()).into();
                     // Restore the root metadata omitted from ordinary tool parameters.
@@ -220,11 +231,6 @@ impl<T: ResponseModel> Batch<T> {
                     }
                     if schema.get("additionalProperties").is_none() {
                         schema["additionalProperties"] = false.into();
-                    }
-                    if !req.options.contains_key("tool_choice")
-                        && body["tool_choice"]["type"] == "tool"
-                    {
-                        body["tool_choice"] = json!({"type":"tool","name":"extract_data"});
                     }
                 }
                 record["params"] = body;

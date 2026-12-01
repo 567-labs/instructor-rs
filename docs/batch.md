@@ -6,7 +6,7 @@ Use `client.batch::<T>()` to prepare requests sharing a response type and submit
 | --- | --- | --- |
 | OpenAI | Responses with `JsonSchema` | `completed`, plus available files from `cancelled` or `expired` jobs |
 | Anthropic | `Tools` | `ended` |
-| Mistral | Chat Completions with `JsonSchema` | `SUCCESS` |
+| Mistral | Chat Completions with `JsonSchema` | `SUCCESS`, or available files from `FAILED`, `TIMEOUT_EXCEEDED` or `CANCELLED` jobs |
 
 ## Prepare, submit, and retrieve
 
@@ -35,13 +35,15 @@ To submit a saved Chat Completions JSONL file, pass its contents directly to `ba
 
 ## Recover individual successes and failures
 
-The outer `Result` from `batch.results(id)` covers job retrieval. Each record's `result` describes its extraction, with `raw` holding the provider record and `custom_id` identifying the input when available. Match on the per-record `Result` and retain the ID when collecting failures to resubmit. OpenAI can return separate output and error files. Anthropic includes the record status with each result.
+The outer `Result` from `batch.results(id)` covers job retrieval. Match on each record's `result`, inspect its `raw` response and collect the `custom_id` of each failed input to resubmit. OpenAI and Mistral return output records followed by records from the error file, including jobs with only an error file. Anthropic includes the status with each record. For cancelled or expired jobs, compare the returned IDs with your inputs to identify unfinished requests. [Mistral batch guide](https://docs.mistral.ai/inference/batch-processing)
 
 `results_raw` returns the original result JSON Lines, and `parse` converts a saved string into typed records locally. If a validator needs request-specific data, keep the context by custom ID in your application and supply a lookup closure to `parse_with_context`. This also works when results arrive in a different order.
 
+Anthropic tool batches request one `extract_data` call per record. An explicit named choice can use the model's schema title or `extract_data`. Multiple calls or a mismatched name produce an error for that record. Saved replies containing only text blocks can supply the result as JSON text.
+
 ## Download a large batch and read it one result at a time
 
-Call `batch.download(id, path).await?` on the async client or `batch.download(id, path)?` on the blocking client. For OpenAI, Anthropic and Mistral, this streams the result body into a temporary file alongside the destination, validating UTF-8 in blocks of up to 64 KiB. OpenAI's error records follow its output records. The destination is replaced atomically after all files have arrived and the writes finish. If the transfer fails or you drop the future while it's downloading, the previous file stays available. Retry with the same job ID.
+Call `batch.download(id, path).await?` on the async client or `batch.download(id, path)?` on the blocking client. It streams records into a temporary file and replaces the destination atomically after every file arrives. An interrupted transfer, a partial HTTP response (206) or invalid UTF-8 leaves the previous file available. Retry with the same job ID.
 
 Pass a `BufReader<File>` to `parse_reader` on either batch client. Advance the iterator to read the next nonblank JSONL record. For context-sensitive validation, use `parse_reader_with_context(reader, |id| ...)` with the same lookup as `parse_with_context`.
 
