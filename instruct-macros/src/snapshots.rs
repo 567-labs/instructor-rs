@@ -9,7 +9,6 @@ pub fn method(input: &DeriveInput, types: &TokenStream) -> syn::Result<TokenStre
     let container = ast::Container::from_ast(&cx, input, Derive::Deserialize);
     cx.check()?;
     let model = container.expect("invalid containers report an error to Ctxt");
-    let value_ty = quote!(#types::serde_json::Value);
     let walk = if model.attrs.type_from().is_some() || model.attrs.type_try_from().is_some() {
         TokenStream::new()
     } else {
@@ -19,17 +18,13 @@ pub fn method(input: &DeriveInput, types: &TokenStream) -> syn::Result<TokenStre
         }
     };
     Ok(quote! {
-        fn prepare_partial(
-            value: &mut #value_ty,
-            open_path: ::std::option::Option<&[::std::string::String]>,
-            context: &#value_ty,
-        ) -> ::std::result::Result<(), ::std::string::String> {
+        #types::__walk_snapshot!(value, open_path, context, slot, {
             if open_path.is_none() {
-                return #types::snapshots::normalize::<Self>(value, context);
+                return #types::snapshots::normalize::<Self>(value, context, slot);
             }
             #walk
             ::std::result::Result::Ok(())
-        }
+        });
     })
 }
 
@@ -50,6 +45,8 @@ fn walk_fields(
             continue;
         }
         let ty = field.ty;
+        let name = crate::helpers::label(field.original, index);
+        let slot = quote!(#types::snapshots::Slot::at(&mut slot, #name));
         if field.attrs.flatten() {
             // Only one flattened field has an unambiguous set of remaining keys.
             if flattened == 1 {
@@ -59,25 +56,25 @@ fn walk_fields(
                     .flat_map(|f| f.attrs.aliases().iter().map(String::as_str))
                     .chain(internal_tag);
                 walk.extend(quote! {
-                    #types::snapshots::flattened::<#ty>(value, &[#(#claimed),*], open_path, context)?;
+                    #types::snapshots::flattened::<#ty>(value, &[#(#claimed),*], open_path, context, #slot)?;
                 });
             }
         } else if field.attrs.transparent() || matches!(style, ast::Style::Newtype) {
             walk.extend(quote!(
-                <#ty as #types::InstructMacro>::prepare_partial(value, open_path, context)?;
+                <#ty as #types::InstructMacro>::prepare_projection(value, open_path, context, #slot)?;
             ));
         } else if matches!(style, ast::Style::Tuple) {
             let key = index.to_string();
             walk.extend(quote! {
                 if let ::std::option::Option::Some(child) = value.get_mut(#index) {
-                    #types::snapshots::child::<#ty>(#key, child, open_path, context)?;
+                    #types::snapshots::child::<#ty>(#key, child, open_path, context, #slot)?;
                 }
             });
         } else {
             let aliases = field.attrs.aliases();
             walk.extend(quote! {
                 #(if let ::std::option::Option::Some(child) = value.get_mut(#aliases) {
-                    #types::snapshots::child::<#ty>(#aliases, child, open_path, context)?;
+                    #types::snapshots::child::<#ty>(#aliases, child, open_path, context, #slot)?;
                 })*
             });
         }

@@ -223,10 +223,61 @@ struct Ambiguous {
 
 #[test]
 fn untagged_choice_uses_full_input_to_choose_an_alternative() {
-    let mut events = partial::<Ambiguous>([Ok(r#"{"choice":{"child":{"n":-1}"#), Ok("}}")]);
+    let mut events = partial::<Ambiguous>([Ok(r#"{"choice":{"child":{"n":-1}"#), Ok("}"), Ok("}")]);
     assert!(matches!(events.next(), Some(Ok(PartialEvent::Partial(_)))));
+    let PartialEvent::Partial(snapshot) = events.next().unwrap().unwrap() else {
+        panic!()
+    };
+    assert!(
+        matches!(snapshot.choice, Some(ChoicePartial::Fallback { child: Some(child) }) if child["n"] == -1)
+    );
     let PartialEvent::Complete(full) = events.next().unwrap().unwrap() else {
         panic!()
     };
     assert!(matches!(full.choice, Choice::Fallback {child} if child["n"] == -1));
+}
+
+#[test]
+fn closing_a_renamed_child_keeps_its_normalized_field() {
+    #[model]
+    #[serde(deny_unknown_fields)]
+    struct Child {
+        #[serde(rename(deserialize = "input", serialize = "output"))]
+        #[validate(context = "scale")]
+        n: i64,
+    }
+    #[model]
+    struct Parent {
+        children: Vec<Option<Box<Child>>>,
+        later: bool,
+    }
+
+    let mut events = partial::<Parent>([
+        Ok(r#"{"children":[{"input":3"#),
+        Ok("}"),
+        Ok(r#"],"later":true}"#),
+    ]);
+    for want in [3, 6] {
+        let PartialEvent::Partial(snapshot) = events.next().unwrap().unwrap() else {
+            panic!("missing preview")
+        };
+        assert_eq!(
+            snapshot.children.unwrap()[0].as_ref().unwrap().n,
+            Some(want)
+        );
+        assert_eq!(snapshot.later, None);
+    }
+    let PartialEvent::Complete(full) = events.next().unwrap().unwrap() else {
+        panic!()
+    };
+    assert_eq!(full.children[0].as_ref().unwrap().n, 6);
+}
+
+#[test]
+fn closed_untagged_choice_inside_root_envelope_uses_validated_variant() {
+    let mut events = partial::<Choice>([Ok(r#"{"content":{"child":{"n":-1}}"#), Ok("}")]);
+    let PartialEvent::Partial(snapshot) = events.next().unwrap().unwrap() else {
+        panic!("missing preview")
+    };
+    assert!(matches!(snapshot, ChoicePartial::Fallback { child: Some(child) } if child["n"] == -1));
 }

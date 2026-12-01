@@ -146,6 +146,38 @@ fn partial_control_repair_and_surrogates_at_every_split_point() {
 }
 
 #[test]
+fn partial_preserves_separators_between_numbers() {
+    for separator in ['\n', '\r', '\t'] {
+        let input = format!(r#"{{"value":1{separator}2}}"#);
+        for split in 0..=input.len() {
+            let mut events = partial::<Count>([Ok(&input[..split]), Ok(&input[split..])]);
+            assert!(events.any(|e| e.is_err()), "{separator:?} at {split}");
+        }
+    }
+}
+
+#[test]
+fn wide_integer_in_closed_child_survives_every_split() {
+    #[model]
+    struct Child {
+        id: u128,
+    }
+    #[model]
+    struct Parent {
+        child: Child,
+    }
+
+    let input = r#"{"child":{"id":18446744073709551617}}"#;
+    for split in 0..=input.len() {
+        let events = partial::<Parent>([Ok(&input[..split]), Ok(&input[split..])]);
+        let Some(Ok(PartialEvent::Complete(parent))) = events.last() else {
+            panic!("no complete value at split {split}");
+        };
+        assert_eq!(parent.child.id, 18446744073709551617);
+    }
+}
+
+#[test]
 fn final_event_requires_clean_eof() {
     let mut events = partial::<Name>([Ok(r#"{"text":"a"#)]);
     assert!(matches!(events.next(), Some(Ok(PartialEvent::Partial(_)))));

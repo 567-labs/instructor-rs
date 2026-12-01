@@ -37,7 +37,7 @@ A nested model can validate as soon as its object closes, including inside a lis
 | `}` | `Partial` with `n = Some(6)`. The child has closed inside the open entry. |
 | `}]}` | `Complete` with `n = 6`. Final validation starts from the input value 2. |
 
-A tagged enum needs a complete tag to select the child validator. Serde supports internal, adjacent and external tags, aliases and tags after the payload. The enum's own validator waits for the enclosing object. A flattened struct or map validates with its parent. Multiple flattened fields, untagged alternatives and custom deserializers can require the complete parent to resolve nested values.
+A tagged enum needs a complete tag to select the child validator. For an untagged enum, its variant can change while its object is open. Once the child closes, the preview uses the validated variant and its fields, including fields with different input and output names. A flattened struct or map validates with its parent. Multiple flattened fields and custom deserializers can require the complete parent to resolve nested values.
 
 In the Python replay at `b01fff4`, the child in `list[Counted | Raw]` kept `n = 2` until root validation. [Python tracker](https://github.com/567-labs/instructor/blob/b01fff4e01ecab2bdcea6ad24e795bc3f549b89d/instructor/v2/dsl/json_tracker.py) · [Python partial construction](https://github.com/567-labs/instructor/blob/b01fff4e01ecab2bdcea6ad24e795bc3f549b89d/instructor/v2/dsl/partial.py)
 
