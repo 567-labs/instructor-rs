@@ -95,6 +95,8 @@ fn main() -> Result<(), Error> {
 
 ### Continue a conversation
 
+To continue a server-managed OpenAI conversation, pass `.option("conversation", conversation_id)` with each new turn. OpenAI appends completed turns to the conversation. On validation retries after a completed reply, Instructor submits the new correction with the same ID. Each request bypasses the local response cache so it sees the current conversation.
+
 Responses requests default to `store: false`. To continue locally, build a `Request::native_messages` from your previous input followed by the items in the last response's `output` array. Include any function results with their matching `call_id`, then add your next user message. Keep the output items in order to preserve reasoning and assistant message phases. Instructor does this for you during validation retries. On OpenAI, you can opt into stored responses with `.option("store", true)` on the initial request and supply its ID as `previous_response_id` on the next. OpenRouter and Mistral use local history. [OpenAI conversation state](https://developers.openai.com/api/docs/guides/conversation-state) · [OpenRouter Responses](https://openrouter.ai/docs/api/reference/responses/overview) · [Mistral Responses](https://docs.mistral.ai/inference/conversations/responses)
 
 ### Connect to a Chat Completions gateway

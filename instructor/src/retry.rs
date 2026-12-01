@@ -107,7 +107,14 @@ impl Client {
             completion: raw,
             error,
         };
-        let delay = attempts.delay(req, &failed);
+        let delay = if needs_feedback
+            && failed.completion.is_null()
+            && self.config.has_conversation(wire)
+        {
+            Err(StopReason::Terminal)
+        } else {
+            attempts.delay(req, &failed)
+        };
         if delay.is_ok() && needs_feedback {
             self.config.reask(
                 wire,
