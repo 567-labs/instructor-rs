@@ -66,6 +66,24 @@ class PairedLiveTests(unittest.TestCase):
         )
         self.assertEqual(env, {"GOOGLE_GENAI_MODEL": " gemini/custom "})
 
+    def test_shared_decision_models(self):
+        env = {
+            "OPENAI_DECISIONS_MODEL": " ",
+            "INSTRUCTOR_LIVE_OPENAI_DECISIONS_MODEL": " custom ",
+            "INSTRUCTOR_LIVE_TYPESAFE_JEV_MODEL": "jev-1.13.0",
+            "INSTRUCTOR_LIVE_OPENROUTER_JEV_MODEL": "old",
+            "OPENROUTER_DECISIONS_MODEL": "typesafe/custom",
+        }
+        paired_live.select_decision_models(env)
+        self.assertEqual(env["OPENAI_DECISIONS_MODEL"], "custom")
+        self.assertEqual(env["TYPESAFE_DECISIONS_MODEL"], "jev-1.13.0")
+        self.assertEqual(env["OPENROUTER_DECISIONS_MODEL"], "typesafe/custom")
+        defaults = {}
+        paired_live.select_decision_models(defaults)
+        self.assertEqual(defaults["OPENROUTER_DECISIONS_MODEL"], "typesafe/jev-1.14")
+        self.assertEqual(defaults["TYPESAFE_DECISIONS_MODEL"], "jev-latest")
+        self.assertEqual(defaults["OPENAI_DECISIONS_MODEL"], "gpt-6-luna")
+
     def test_pytest_success_requires_every_call_to_pass(self):
         pairs = paired_live.cases("typesafe")
         env = {"TYPESAFE_API_KEY": "test", "OPENAI_API_KEY": "other"}

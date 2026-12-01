@@ -6,7 +6,16 @@ import socket
 import unittest
 from unittest.mock import patch
 
+from jsonschema import ValidationError
+
 from scripts import paired_replay as replay
+
+USER_SCHEMA = {
+    "type": "object",
+    "required": ["name", "age"],
+    "properties": {"name": {"type": "string"}, "age": {"type": "integer"}},
+    "additionalProperties": False,
+}
 
 
 class ReplayTests(unittest.TestCase):
@@ -84,12 +93,13 @@ class ReplayTests(unittest.TestCase):
         recorder = replay.Replay({})
         path = "/v1beta/models/gemini-3.8-flash:generateContent"
         body = {
+            "generationConfig": {"responseSchema": USER_SCHEMA},
             "contents": [
                 {
                     "role": "user",
                     "parts": [{"text": "Extract: Sarah Johnson is 25 years old"}],
                 }
-            ]
+            ],
         }
         recorder.active = ("rust", "google", replay.GOOGLE_RETRY_TEST)
         with self.assertRaisesRegex(AssertionError, "expected /v1/interactions"):
@@ -133,7 +143,7 @@ class ReplayTests(unittest.TestCase):
         body = {
             "model": "gpt-6-luna",
             "stream": True,
-            "tools": [{"function": {"name": "User"}}],
+            "tools": [{"function": {"name": "User", "parameters": USER_SCHEMA}}],
         }
         with self.assertRaisesRegex(AssertionError, "prompt"):
             recorder.response(path, body)
@@ -161,7 +171,12 @@ class ReplayTests(unittest.TestCase):
                 "format": {
                     "type": "json_schema",
                     "strict": False,
-                    "schema": {"type": "object"},
+                    "schema": {
+                        "type": "object",
+                        "required": ["unrelated"],
+                        "properties": {"unrelated": {"type": "string"}},
+                        "additionalProperties": False,
+                    },
                 }
             },
         }
@@ -173,6 +188,9 @@ class ReplayTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             recorder.response("/v1/responses", body)
         body["text"]["format"]["strict"] = True
+        with self.assertRaisesRegex(ValidationError, "unrelated"):
+            recorder.response("/v1/responses", body)
+        body["text"]["format"]["schema"] = USER_SCHEMA
         events = recorder.response("/v1/responses", body)
         pieces = [
             e["delta"] for e in events if e["type"] == "response.output_text.delta"

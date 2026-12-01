@@ -1,7 +1,11 @@
 """Fixed result data and native JSON / SSE envelopes for paired generation."""
 
+import ast
 import json
 from pathlib import Path
+
+from jsonschema import Draft202012Validator
+from referencing import Registry
 
 from paired_live import generation_model
 
@@ -80,6 +84,13 @@ def generation_response(language, provider, contract, path, body, attempt):
             "missing reask feedback"
         )
 
+    protocol, tool, schema = wire_protocol(provider, route, body)
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema, registry=Registry()).validate(data)
+    assert schema["type"] == "object" and set(data) <= schema["properties"].keys(), (
+        "expected all answer fields in the request schema"
+    )
+
     text = json.dumps(data)
     fragments = []
     if stream:
@@ -88,7 +99,6 @@ def generation_response(language, provider, contract, path, body, attempt):
             # Mistral serves a complete tasks envelope per item in tools mode.
             fragments = [json.dumps({"tasks": [item]}) for item in data["tasks"]]
 
-    protocol, tool = wire_protocol(provider, route, body)
     fields = {"$model": model, "$name": tool, "$object": data, "$text": text}
     if stream:
         fields.update(zip(("$first", "$second", "$third"), fragments, strict=True))
@@ -96,31 +106,56 @@ def generation_response(language, provider, contract, path, body, attempt):
     return model, prompt, data, reply
 
 
+def google_schema(node):
+    """Translate the generateContent fixture's OpenAPI types and nullability."""
+    schema = dict(node)
+    if "type" in schema:
+        schema["type"] = node["type"].lower()
+    if "properties" in schema:
+        schema["properties"] = {
+            k: google_schema(v) for k, v in node["properties"].items()
+        }
+    if "items" in schema:
+        schema["items"] = google_schema(node["items"])
+    if "anyOf" in schema:
+        schema["anyOf"] = [google_schema(v) for v in node["anyOf"]]
+    if schema.pop("nullable", False):
+        return {"anyOf": [schema, {"type": "null"}]}
+    return schema
+
+
 def wire_protocol(provider, route, body):
     if route == "google_interactions":
         assert body["store"] is False, "expected stateless interaction"
         output = body["response_format"]
         assert output["type"] == "text" and output["mime_type"] == "application/json"
-        assert output["schema"]["type"] == "object", "expected response schema"
-        return route, None
+        return route, None, output["schema"]
     if route in PYTHON_ROUTES:
         output = body["text"]["format"]
         assert output["type"] == "json_schema" and output["strict"] is True
-        assert output["schema"]["type"] == "object", "expected response schema"
-        return "responses_text", None
+        return "responses_text", None, output["schema"]
     tools = body.get("tools")
-    if provider in ("cohere", "google") and not tools:
-        return provider + "_text", None
+    if provider == "cohere" and not tools:
+        # The paired Python selector writes the schema as a Python dictionary.
+        schema = ast.literal_eval(body["messages"][0]["content"].splitlines()[1])
+        return "cohere_text", None, schema
+    if provider == "google" and not tools:
+        schema = google_schema(body["generationConfig"]["responseSchema"])
+        return "google_text", None, schema
     tool = tools[0]
     if route == "openai_responses":
-        return route, tool["name"]
+        return route, tool["name"], tool["parameters"]
     if provider == "anthropic":
-        return provider, tool["name"]
+        return provider, tool["name"], tool["input_schema"]
     if provider == "google":
         declarations = tool.get("functionDeclarations") or tool["function_declarations"]
-        return "google_tool", declarations[0]["name"]
+        return (
+            "google_tool",
+            declarations[0]["name"],
+            google_schema(declarations[0]["parameters"]),
+        )
     protocol = "cohere_tool" if provider == "cohere" else "chat"
-    return protocol, tool["function"]["name"]
+    return protocol, tool["function"]["name"], tool["function"]["parameters"]
 
 
 def wire_reply(protocol, fields, stream):
