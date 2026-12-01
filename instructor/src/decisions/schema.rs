@@ -1,5 +1,8 @@
 use super::questions::Spec;
-use super::{Answers, DecisionError, DecisionModel, DecisionRequest, Noul, Provider, Route, Value};
+use super::{
+    Answers, DecisionError, DecisionModel, DecisionRequest, Instructions, Noul, Provider, Route,
+    Value,
+};
 use serde_json::{json, Map};
 use std::{collections::HashSet, marker::PhantomData};
 
@@ -100,10 +103,11 @@ fn build_question(
     name: &str,
     spec: Spec,
     context: &Value,
+    evidence: Option<Vec<Value>>,
 ) -> Result<(Value, Expected), String> {
     let openai = provider == Provider::OpenAi;
     let mut question = Map::new();
-    let (mut instructions, expected) = match spec {
+    let (instructions, expected) = match spec {
         Spec::Choice {
             instructions,
             options,
@@ -190,6 +194,12 @@ fn build_question(
             )
         }
     };
+    let native = matches!(instructions, Instructions::OpenAiParts(_));
+    if !openai && (native || evidence.is_some()) {
+        return Err("native question parts require OpenAI".into());
+    }
+    let (Instructions::Template(mut instructions) | Instructions::OpenAiParts(mut instructions)) =
+        instructions;
     let valid = match &instructions {
         Value::String(s) => !s.is_empty(),
         Value::Object(map) => !map.is_empty(),
@@ -202,53 +212,60 @@ fn build_question(
     render(&mut instructions, context)?;
     if openai {
         question.insert("name".into(), name.into());
-        instructions = openai_instructions(instructions, question.remove("criteria"))?;
+        instructions =
+            openai_instructions(instructions, native, evidence, question.remove("criteria"))?;
     }
     question.insert("type".into(), expected.kind(provider).into());
     question.insert("instructions".into(), instructions);
     Ok((Value::Object(question), expected))
 }
 
-fn openai_instructions(mut instructions: Value, criteria: Option<Value>) -> Result<Value, String> {
+fn openai_instructions(
+    instructions: Value,
+    native: bool,
+    evidence: Option<Vec<Value>>,
+    criteria: Option<Value>,
+) -> Result<Value, String> {
     let criteria = criteria.map(|value| format!("Criteria: {}", text(value)));
-    if let Some(parts) = instructions.as_array_mut() {
-        let native = parts.iter().any(|part| {
-            matches!(
-                part["type"].as_str(),
-                Some("input_text" | "input_image" | "input_json")
-            )
-        });
-        if native {
-            if let Some(text) = criteria {
-                parts.push(json!({"type":"input_text", "text":text}));
-            }
-            for part in parts {
-                if !part["prompt_cache_breakpoint"].is_null() {
-                    return Err("place prompt cache breakpoints in shared input".into());
-                }
-                let valid = match part["type"].as_str() {
-                    Some("input_text") => part["text"].is_string(),
-                    Some("input_image") => part["image_url"].as_str().is_some_and(|s| {
-                        s.starts_with("https://")
-                            || s.starts_with("http://")
-                            || s.starts_with("data:")
-                    }),
-                    Some("input_json") => {
-                        part["data"].is_object()
-                            || part["data"]
-                                .as_array()
-                                .is_some_and(|a| a.iter().all(Value::is_object))
-                    }
-                    _ => false,
-                };
-                if !valid {
-                    return Err(
-                        "expected input_text, input_image or input_json instruction parts".into(),
-                    );
-                }
-            }
-            return Ok(instructions);
+    if native || evidence.is_some() {
+        let mut parts = if native {
+            let Value::Array(parts) = instructions else {
+                return Err("native instructions require an array of parts".into());
+            };
+            parts
+        } else {
+            vec![json!({"type":"input_text", "text":text(instructions)})]
+        };
+        if let Some(evidence) = evidence {
+            parts.extend(evidence);
         }
+        if let Some(text) = criteria {
+            parts.push(json!({"type":"input_text", "text":text}));
+        }
+        for part in &parts {
+            if !part["prompt_cache_breakpoint"].is_null() {
+                return Err("place prompt cache breakpoints in shared input".into());
+            }
+            let valid = match part["type"].as_str() {
+                Some("input_text") => part["text"].is_string(),
+                Some("input_image") => part["image_url"].as_str().is_some_and(|s| {
+                    s.starts_with("https://") || s.starts_with("http://") || s.starts_with("data:")
+                }),
+                Some("input_json") => {
+                    part["data"].is_object()
+                        || part["data"]
+                            .as_array()
+                            .is_some_and(|a| a.iter().all(Value::is_object))
+                }
+                _ => false,
+            };
+            if !valid {
+                return Err(
+                    "expected input_text, input_image or input_json instruction parts".into(),
+                );
+            }
+        }
+        return Ok(Value::Array(parts));
     }
     let mut description = text(instructions);
     if let Some(criteria) = criteria {
@@ -302,7 +319,10 @@ impl<T: DecisionModel> PreparedDecision<T> {
         Self::prepare(&Route::new(route)?, request.into())
     }
 
-    pub(super) fn prepare(route: &Route, request: DecisionRequest) -> Result<Self, DecisionError> {
+    pub(super) fn prepare(
+        route: &Route,
+        mut request: DecisionRequest,
+    ) -> Result<Self, DecisionError> {
         let openai = route.provider == Provider::OpenAi;
         if !request.context.is_object() {
             return Err(DecisionError::Request(
@@ -367,15 +387,24 @@ impl<T: DecisionModel> PreparedDecision<T> {
                     "question names must be unique and nonempty".into(),
                 ));
             }
-            let (question, expected) =
-                build_question(route.provider, &name, field.spec, &request.context)
-                    .map_err(|e| DecisionError::Request(format!("{name}: {e}")))?;
+            let (question, expected) = build_question(
+                route.provider,
+                &name,
+                field.spec,
+                &request.context,
+                request.question_parts.remove(&name),
+            )
+            .map_err(|e| DecisionError::Request(format!("{name}: {e}")))?;
             if openai {
                 ordered.push(question);
             } else {
                 named.insert(name.clone(), question);
             }
             fields.push((name, expected));
+        }
+
+        if let Some(name) = request.question_parts.keys().next() {
+            return Err(DecisionError::Request(format!("unknown question {name}")));
         }
 
         let mut body = Value::Object(request.openai_options);

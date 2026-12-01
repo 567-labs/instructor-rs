@@ -1,6 +1,6 @@
 use instructor_ai::decisions::{
     Answers, Choice, Choices, DecisionError, DecisionModel, DecisionRequest, DecisionsConfig,
-    Level, NamedQuestion, Noul, PreparedDecision, PromptCacheMode, Question, Score,
+    Instructions, Level, NamedQuestion, Noul, PreparedDecision, PromptCacheMode, Question, Score,
 };
 use mockito::{Matcher, Server};
 use serde_json::{json, Value};
@@ -222,6 +222,36 @@ fn openai_translates_and_preserves_order_and_structured_metadata() {
         prepared.parse(&openai_response()).unwrap(),
         expected_ticket()
     );
+}
+
+#[test]
+fn generic_instructions_keep_json_arrays_as_text_on_openai() {
+    fn instructions() -> Value {
+        json!(["Classify the event", {"type":"input_text","source":"screen"}])
+    }
+    #[derive(DecisionModel)]
+    struct Check {
+        #[decision(Noul::new(instructions()))]
+        probability: f64,
+    }
+    let request = PreparedDecision::<Check>::new(OPENAI, json!({})).unwrap();
+    assert_eq!(
+        request.body()["questions"][0]["instructions"],
+        instructions().to_string()
+    );
+    let part = json!({"type":"input_text","text":"Literal"});
+    for (route, name, part) in [
+        (OPENAI, "typo", part.clone()),
+        (TYPESAFE, "probability", part),
+        (
+            OPENAI,
+            "probability",
+            json!({"type":"input_json","data":false}),
+        ),
+    ] {
+        let request = DecisionRequest::context(json!({})).question_parts(name, [part]);
+        assert!(PreparedDecision::<Check>::new(route, request).is_err());
+    }
 }
 
 #[test]
@@ -589,17 +619,14 @@ fn openai_native_evidence_boolean_labels_and_prompt_cache_controls() {
     }
     #[derive(DecisionModel)]
     struct Inspection {
-        #[decision(Question::new(json!([
+        #[decision(Question::new(Instructions::OpenAiParts(json!([
             {"type":"input_text", "text":"Read the {{ item }} label."},
             {"type":"input_image", "image_url":"https://example.com/label.png"}
-        ])))]
+        ]))))]
         label: Label,
         /// Does the parcel have a seal?
         sealed: bool,
-        #[decision(Noul::new(json!([
-            {"type":"input_text", "text":"Matches the order?"},
-            {"type":"input_json", "data":{"order":7}}
-        ])).when_true("Match"))]
+        #[decision(Noul::new("Matches the order?").when_true("Match"))]
         correct: f64,
         #[decision(Score::new("Damage?", [Level::new("Intact").label("low"), Level::new("Crushed").label("high")]))]
         damage: f64,
@@ -608,7 +635,9 @@ fn openai_native_evidence_boolean_labels_and_prompt_cache_controls() {
         "type":"input_image","image_url":"https://example.com/parcel.png",
         "prompt_cache_breakpoint":{"mode":"explicit"}
     }]}]);
+    let order = json!({"order":7, "paid":false, "memo":"{{ literal }}"});
     let request = DecisionRequest::input(input.clone())
+        .question_parts("correct", [json!({"type":"input_json","data":order})])
         .with_context(json!({"item":"parcel"}))
         .prompt_cache_key("parcel-v1")
         .prompt_cache_mode(PromptCacheMode::Explicit)
@@ -625,7 +654,7 @@ fn openai_native_evidence_boolean_labels_and_prompt_cache_controls() {
              "choices":[{"value":true},{"value":false}]},
             {"type":"predicate","name":"correct","instructions":[
                 {"type":"input_text", "text":"Matches the order?"},
-                {"type":"input_json", "data":{"order":7}},
+                {"type":"input_json", "data":{"order":7, "paid":false, "memo":"{{ literal }}"}},
                 {"type":"input_text", "text":"Criteria: {\"true\":\"Match\"}"}
             ]},
             {"type":"score","name":"damage","instructions":"Damage?", "levels":[
@@ -673,6 +702,31 @@ fn openai_native_evidence_boolean_labels_and_prompt_cache_controls() {
         prepared.parse(&raw),
         Err(DecisionError::Answer(_))
     ));
+}
+
+#[test]
+fn one_refusal_preserves_other_answers_and_usage_in_raw_response() {
+    let mut raw = openai_response();
+    raw["answers"][1] = json!({"type":"refusal","name":"refund"});
+    raw["usage"] = json!({"input_tokens":42});
+    let mut server = Server::new();
+    let mock = server
+        .mock("POST", "/decisions")
+        .with_body(raw.to_string())
+        .expect(1)
+        .create();
+    let client = DecisionsConfig::new(OPENAI)
+        .unwrap()
+        .api_key("local")
+        .endpoint(server.url() + "/decisions")
+        .build_blocking()
+        .unwrap();
+    let (prepared, reply) = client.execute::<Ticket>(context()).unwrap();
+    assert_eq!(reply, raw);
+    assert!(
+        matches!(prepared.parse(&reply), Err(DecisionError::Answer(msg)) if msg.contains("refund") && msg.contains("refused"))
+    );
+    mock.assert();
 }
 
 #[test]

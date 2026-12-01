@@ -83,10 +83,26 @@ impl From<String> for Choice {
     }
 }
 
+/// The instructions in a question definition. Strings in these values
+/// render against the request context.
+#[derive(Debug, Clone)]
+pub enum Instructions {
+    /// Text or a structured template. OpenAI receives structured values as JSON text.
+    Template(Value),
+    /// An array of native OpenAI instruction parts.
+    OpenAiParts(Value),
+}
+
+impl<T: Into<Value>> From<T> for Instructions {
+    fn from(value: T) -> Self {
+        Self::Template(value.into())
+    }
+}
+
 /// A binary question whose answer is the probability of true.
 #[derive(Debug, Clone)]
 pub struct Noul {
-    pub(super) instructions: Value,
+    pub(super) instructions: Instructions,
     pub(super) when_true: Value,
     pub(super) when_false: Value,
     pub(super) criteria: Option<Value>,
@@ -95,7 +111,7 @@ pub struct Noul {
 }
 
 impl Noul {
-    pub fn new(instructions: impl Into<Value>) -> Self {
+    pub fn new(instructions: impl Into<Instructions>) -> Self {
         Self {
             instructions: instructions.into(),
             when_true: Value::Null,
@@ -172,7 +188,7 @@ impl<T: Into<Value>> From<T> for Level {
 /// result after the provider returns its score in level-index units.
 #[derive(Debug, Clone)]
 pub struct Score {
-    pub(super) instructions: Value,
+    pub(super) instructions: Instructions,
     pub(super) levels: Vec<Level>,
     pub(super) scale: Option<(f64, f64)>,
     pub(super) examples: Vec<(String, usize)>,
@@ -180,7 +196,7 @@ pub struct Score {
 
 impl Score {
     pub fn new<L: Into<Level>>(
-        instructions: impl Into<Value>,
+        instructions: impl Into<Instructions>,
         levels: impl IntoIterator<Item = L>,
     ) -> Self {
         Self {
@@ -204,7 +220,7 @@ impl Score {
 
 pub(super) enum Spec {
     Choice {
-        instructions: Value,
+        instructions: Instructions,
         options: Vec<Choice>,
     },
     Noul(Noul),
@@ -236,7 +252,7 @@ impl<T> Question<T> {
 
 impl<T: Choices> Question<T> {
     /// Ask a question using this enum's options.
-    pub fn new(instructions: impl Into<Value>) -> Self {
+    pub fn new(instructions: impl Into<Instructions>) -> Self {
         Self::from_spec(Spec::Choice {
             instructions: instructions.into(),
             options: T::options(),
@@ -257,7 +273,7 @@ impl<T: Choices> From<&str> for Question<T> {
 impl Question<String> {
     /// Use inline labels or rich choices and return a validated string.
     pub fn choices<C: Into<Choice>>(
-        instructions: impl Into<Value>,
+        instructions: impl Into<Instructions>,
         options: impl IntoIterator<Item = C>,
     ) -> Self {
         Self::from_spec(Spec::Choice {

@@ -125,7 +125,7 @@ Replace the example URL with an accessible HTTP(S) image or a base64 data URL. F
 
 The OpenAI Decisions API accepts 1–400 questions about shared input. Use a field of type `bool` with a question in its doc comment to select `true` or `false`. Use `Noul` on `f64` for the probability of a condition. A derived `Choices` enum can combine boolean and string values with `#[choice(value = true)]` and `#[choice(value = "true")]` on separate variants. The answer preserves the declared JSON type. For a named score level, use `Level::new("A small surface scratch").label("cosmetic")`. Levels default to their index as a string. The score uses the ordered level indices. [OpenAI Decisions reference](https://developers.openai.com/api/reference/resources/decisions/methods/create)
 
-Use an array of `input_text`, `input_image`, or `input_json` parts as the instruction to attach evidence to an individual question. The request below shares a package photo across two questions and gives the second question its own reference image. Inspect the prepared body locally, then pass the same `request` to `client.create_with_completion::<Inspection>(request)` with your own image URLs.
+Add `input_text`, `input_image` or `input_json` evidence to one field with `.question_parts(field, parts)`. These values are literal. For example, an `input_json` part with `"data": {"paid": false, "quantity": 5}` preserves the boolean and number. The request below shares a package photo across two questions and gives the second question its own reference image. Inspect the prepared body locally, then pass the same `request` to `client.create_with_completion::<Inspection>(request)` with your own image URLs.
 
 ```rust
 use instructor_ai::decisions::{DecisionError, DecisionModel, DecisionRequest, Noul, PreparedDecision, PromptCacheMode};
@@ -135,10 +135,7 @@ use serde_json::json;
 struct Inspection {
     /// Is the packaging sealed?
     sealed: bool,
-    #[decision(Noul::new(json!([
-        {"type": "input_text", "text": "Does the package match this reference?"},
-        {"type": "input_image", "image_url": "{{ reference }}"}
-    ])))]
+    #[decision(Noul::new("Does the package match this reference?"))]
     match_probability: f64,
 }
 
@@ -148,7 +145,9 @@ fn main() -> Result<(), DecisionError> {
         "image_url": "https://example.com/package.jpg",
         "prompt_cache_breakpoint": {"mode": "explicit"}
     }]}]))
-    .with_context(json!({"reference": "https://example.com/reference.jpg"}))
+    .question_parts("match_probability", [json!({
+        "type": "input_image", "image_url": "https://example.com/reference.jpg"
+    })])
     .prompt_cache_key("inspection-v1")
     .prompt_cache_mode(PromptCacheMode::Explicit)
     .safety_identifier("user-42");
@@ -158,6 +157,8 @@ fn main() -> Result<(), DecisionError> {
     Ok(())
 }
 ```
+
+For parts that belong to the model definition and contain templates, pass `Instructions::OpenAiParts(json!([...]))` to `Question::new`, `Noul::new` or `Score::new`. Wrap existing native instruction arrays this way when upgrading. OpenAI receives ordinary JSON array instructions as text.
 
 OpenAI places an implicit cache breakpoint at the end of shared input by default. Reuse requires a matching prefix of at least 1,024 tokens in that input. Explicit mode uses marked breakpoints in shared text or image parts. The current minimum cache lifetime is 30 minutes. Partition reuse with `prompt_cache_key` of up to 64 characters. Supply an opaque end-user `safety_identifier` of up to 128 characters. Read `raw["usage"]["input_tokens_details"]` from `create_with_completion` for `cached_tokens` and `cache_write_tokens`, both included in the total input tokens. [OpenAI cache behavior](https://developers.openai.com/api/docs/guides/decisions#reuse-shared-input-with-prompt-caching)
 
@@ -179,6 +180,8 @@ fn check_ticket(ticket: &mut Ticket, context: &serde_json::Value, strict: bool) 
 `DecisionRequest::context(context).strict(false)` passes `false` to this callback. Rust field types, label membership, and numeric ranges are enforced for every request. Application validators receive the original context. The result can be transformed in place.
 
 `DecisionError` identifies the failing stage. Invalid question specifications and templates fail before sending. HTTP errors retain the status, request ID header and response bytes. Use `error.http_details()` for the status, request ID and provider code in an incident report. Missing answers, mismatched types, unknown labels, refusals, and out-of-range values are answer errors. OpenAI responses also require matching names, count, and order. Application failures produce `DecisionError::Validation`. [HTTP diagnostics](concepts.md#diagnose-a-failed-http-request)
+
+To handle a refusal on one field while inspecting other answers, call `let (prepared, raw) = client.execute::<Ticket>(request).await?;`. Inspect `raw["answers"]` and `raw["usage"]`. Call `prepared.parse(&raw)` for the fully validated `Ticket`. This uses one provider request. On a blocking client, omit `.await`.
 
 For an offline check, construct `PreparedDecision::<Ticket>::new(route, context)?`. Inspect its `.body()` and call `.parse(&raw)?` against a saved JSON response. The clients use the same preparation and parsing code.
 

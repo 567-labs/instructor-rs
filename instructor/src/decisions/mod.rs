@@ -59,8 +59,8 @@ mod schema;
 pub use client::{BlockingDecisionsClient, DecisionsClient, DecisionsConfig};
 pub use instruct_macros::{Choices, DecisionModel};
 pub use questions::{
-    Answers, Choice, Choices, DecisionModel, DecisionValue, Level, NamedQuestion, Noul, Question,
-    Score,
+    Answers, Choice, Choices, DecisionModel, DecisionValue, Instructions, Level, NamedQuestion,
+    Noul, Question, Score,
 };
 pub use schema::PreparedDecision;
 pub use serde_json::Value;
@@ -179,6 +179,7 @@ pub enum PromptCacheMode {
 pub struct DecisionRequest {
     context: Value,
     input: Option<Value>,
+    question_parts: std::collections::BTreeMap<String, Vec<Value>>,
     strict: bool,
     openai_options: serde_json::Map<String, Value>,
 }
@@ -188,6 +189,7 @@ impl DecisionRequest {
         Self {
             context,
             input: None,
+            question_parts: Default::default(),
             strict: true,
             openai_options: Default::default(),
         }
@@ -199,6 +201,20 @@ impl DecisionRequest {
             input: Some(input.into()),
             ..Self::context(serde_json::json!({}))
         }
+    }
+
+    /// Append literal OpenAI content parts to a named question after rendering
+    /// its templates. Use input_json to preserve structured runtime values.
+    pub fn question_parts(
+        mut self,
+        name: impl Into<String>,
+        parts: impl IntoIterator<Item = Value>,
+    ) -> Self {
+        self.question_parts
+            .entry(name.into())
+            .or_default()
+            .extend(parts);
+        self
     }
 
     pub fn with_context(mut self, context: Value) -> Self {
