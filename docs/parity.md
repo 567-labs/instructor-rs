@@ -197,7 +197,7 @@ On November 26, 2026, the Python repository ran a pinned workflow with both clie
 
 ### Compare later changes locally
 
-All 75 typed test pairs pass with fixed answers over loopback HTTP, including the six Decisions cases. At the Python CI pin, 74 pairs also match on model, input, answer, streaming and attempt count. The Gemini retry case matches after correcting the Python test to count requests. The replay report records the chosen endpoints, prompts, answers and request counts. This lets you check whether your port receives the same typed data and reasks after the same failures, including when the two clients use different APIs. To check whether a model accepts your schema on your account, run a selected live test. [Replay commands and results](ci-credentials.md#replay-the-paired-tests-without-credentials)
+At Rust `bdeabbc` and Python `06b5779`, the strict replay matched all 75 operations, including six Decisions cases and the Gemini retry. For each generation call the fixture validates its answer against the submitted schema. The report compares the model, input, answer, streaming and attempt count, and records the endpoint. Use it to check your port with fixed answers over loopback. [Replay commands and results](ci-credentials.md#replay-the-paired-tests-without-credentials)
 
 ## Prioritized next steps
 

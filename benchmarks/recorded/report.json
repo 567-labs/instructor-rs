@@ -1,6 +1,6 @@
 {
   "environment": {
-    "run_started_utc": "2026-11-27T03:04:28.419413+00:00",
+    "run_started_utc": "2026-12-01T21:20:39.804654+00:00",
     "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
     "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
     "logical_cpus": 5,
@@ -9,10 +9,10 @@
     "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
     "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
     "rustflags": "",
-    "python_revision": "b01fff4e01ecab2bdcea6ad24e795bc3f549b89d",
+    "python_revision": "06b577966efe31bc4943dabf9234010aa8e06721",
     "python_tracked_changes": false,
-    "rust_revision": "a5de07be4b24c5cde61f0fa7c548bbef462115f1",
-    "rust_and_benchmark_source_sha256": "cfb89040c5ae390649b6f83c8f7f54ed3e0031594976fe5a87ebbee3408acc2a",
+    "rust_revision": "bdeabbcbfc4d719557ec0aff90624f3795c3f672",
+    "rust_and_benchmark_source_sha256": "0042d469c81b5567331160e43fdaaa78e9bd2521376cc6a6e2d3e573920d60c4",
     "cargo_lock_sha256": "e2182bf1c3decd79a475bd45b313e2eda8848e3ab6f7c8ebd980ee8d3d61244e",
     "uv_lock_sha256": "62f417cde23da2fcbcc36973f22d66e9769311be97439c0aa8fda944ada0b364",
     "distributions": {
@@ -28,71 +28,72 @@
       "mistralai": "3.6.0",
       "jinja2": "3.1.6"
     },
-    "cgroup_throttled_us_during_rounds": 74983
+    "cgroup_throttled_us_during_rounds": 85789
   },
   "rounds": 6,
   "target_ms": 10,
   "verified_fixture_calls": {
-    "total": 38805,
-    "anthropic-2026-10-21": 4272,
-    "generateContent": 66,
-    "invalid": 642,
-    "stream": 9798,
-    "responses-text": 7836,
-    "responses-tool": 8268,
-    "interactions": 1728
+    "total": 26844,
+    "anthropic-2026-10-21": 3582,
+    "generateContent": 72,
+    "cohere-json-schema": 1872,
+    "invalid": 936,
+    "stream": 5346,
+    "responses-text": 1956,
+    "responses-tool": 2136,
+    "interactions": 1920
   },
   "samples": {
     "schema/batch": {
       "python": [
         {
           "iterations": 64,
-          "elapsed_ns": 14891674
+          "elapsed_ns": 14968857
         },
         {
           "iterations": 64,
-          "elapsed_ns": 14757210
+          "elapsed_ns": 15119499
         },
         {
           "iterations": 64,
-          "elapsed_ns": 15195307
+          "elapsed_ns": 15913269
         },
         {
           "iterations": 64,
-          "elapsed_ns": 15686665
+          "elapsed_ns": 15481404
         },
         {
           "iterations": 64,
-          "elapsed_ns": 15202708
+          "elapsed_ns": 15733993
         },
         {
           "iterations": 64,
-          "elapsed_ns": 15505627
+          "elapsed_ns": 15247259
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 10709789,
+          "elapsed_ns": 10486044,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 10604973,
+          "elapsed_ns": 10392775,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 10660744,
+          "elapsed_ns": 10128195,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 10571128,
+          "elapsed_ns": 15999557,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 10465275,
+          "elapsed_ns": 10904097,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 16366073,
+          "elapsed_ns": 10591391,
           "iterations": 4096
         }
       ]
@@ -101,53 +102,53 @@
       "python": [
         {
           "iterations": 8192,
-          "elapsed_ns": 13566352
+          "elapsed_ns": 13116542
         },
         {
           "iterations": 8192,
-          "elapsed_ns": 13048885
+          "elapsed_ns": 13374426
         },
         {
           "iterations": 8192,
-          "elapsed_ns": 13475199
+          "elapsed_ns": 13756853
         },
         {
           "iterations": 8192,
-          "elapsed_ns": 13834657
+          "elapsed_ns": 13052409
         },
         {
           "iterations": 8192,
-          "elapsed_ns": 12955089
+          "elapsed_ns": 13415920
         },
         {
           "iterations": 8192,
-          "elapsed_ns": 13337586
+          "elapsed_ns": 13190053
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 10151833,
+          "elapsed_ns": 19888850,
+          "iterations": 131072
+        },
+        {
+          "elapsed_ns": 9961149,
           "iterations": 65536
         },
         {
-          "elapsed_ns": 10286117,
+          "elapsed_ns": 19255304,
+          "iterations": 131072
+        },
+        {
+          "elapsed_ns": 10090656,
           "iterations": 65536
         },
         {
-          "elapsed_ns": 10260348,
+          "elapsed_ns": 10413436,
           "iterations": 65536
         },
         {
-          "elapsed_ns": 10102810,
+          "elapsed_ns": 10038761,
           "iterations": 65536
-        },
-        {
-          "elapsed_ns": 10212793,
-          "iterations": 65536
-        },
-        {
-          "elapsed_ns": 9927769,
-          "iterations": 32768
         }
       ]
     },
@@ -155,160 +156,160 @@
       "python": [
         {
           "iterations": 2048,
-          "elapsed_ns": 17874912
+          "elapsed_ns": 31688507
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 17800552
+          "elapsed_ns": 20067955
+        },
+        {
+          "iterations": 1024,
+          "elapsed_ns": 10851071
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 17876379
+          "elapsed_ns": 18321094
+        },
+        {
+          "iterations": 1024,
+          "elapsed_ns": 10285283
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 18772222
-        },
-        {
-          "iterations": 2048,
-          "elapsed_ns": 18104992
-        },
-        {
-          "iterations": 2048,
-          "elapsed_ns": 18570507
+          "elapsed_ns": 18608619
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 12141412,
+          "elapsed_ns": 12836888,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 12246801,
+          "elapsed_ns": 12499490,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 12312767,
+          "elapsed_ns": 21579484,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 12086796,
+          "elapsed_ns": 13320477,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 12303026,
+          "elapsed_ns": 12768669,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 10795945,
-          "iterations": 4096
+          "elapsed_ns": 12849241,
+          "iterations": 8192
         }
       ]
     },
     "parse/128": {
       "python": [
         {
-          "iterations": 256,
-          "elapsed_ns": 15347183
+          "iterations": 128,
+          "elapsed_ns": 17574757
         },
         {
           "iterations": 256,
-          "elapsed_ns": 15592859
+          "elapsed_ns": 16146511
         },
         {
           "iterations": 256,
-          "elapsed_ns": 15446320
+          "elapsed_ns": 16673419
         },
         {
           "iterations": 256,
-          "elapsed_ns": 15352581
+          "elapsed_ns": 15690839
         },
         {
           "iterations": 256,
-          "elapsed_ns": 15676087
+          "elapsed_ns": 17399574
         },
         {
           "iterations": 256,
-          "elapsed_ns": 15591327
+          "elapsed_ns": 16126853
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 19183011,
-          "iterations": 2048
-        },
-        {
-          "elapsed_ns": 19109596,
-          "iterations": 2048
-        },
-        {
-          "elapsed_ns": 18821527,
-          "iterations": 2048
-        },
-        {
-          "elapsed_ns": 19043095,
-          "iterations": 2048
-        },
-        {
-          "elapsed_ns": 19144433,
-          "iterations": 2048
-        },
-        {
-          "elapsed_ns": 16064888,
+          "elapsed_ns": 17573496,
           "iterations": 1024
+        },
+        {
+          "elapsed_ns": 19552070,
+          "iterations": 2048
+        },
+        {
+          "elapsed_ns": 12302653,
+          "iterations": 1024
+        },
+        {
+          "elapsed_ns": 12781424,
+          "iterations": 1024
+        },
+        {
+          "elapsed_ns": 10215605,
+          "iterations": 1024
+        },
+        {
+          "elapsed_ns": 20165752,
+          "iterations": 2048
         }
       ]
     },
     "parse/fenced": {
       "python": [
         {
-          "iterations": 512,
-          "elapsed_ns": 10554602
+          "iterations": 256,
+          "elapsed_ns": 13202347
         },
         {
           "iterations": 512,
-          "elapsed_ns": 10658770
+          "elapsed_ns": 11513814
         },
         {
           "iterations": 512,
-          "elapsed_ns": 10379271
+          "elapsed_ns": 11358286
         },
         {
           "iterations": 512,
-          "elapsed_ns": 10510730
+          "elapsed_ns": 10511810
         },
         {
           "iterations": 512,
-          "elapsed_ns": 10450706
+          "elapsed_ns": 10675412
         },
         {
           "iterations": 512,
-          "elapsed_ns": 10385411
+          "elapsed_ns": 10596888
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 10878821,
+          "elapsed_ns": 11227007,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 10407896,
+          "elapsed_ns": 10723293,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 10804033,
+          "elapsed_ns": 13906149,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 10638451,
+          "elapsed_ns": 10900234,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 10639285,
+          "elapsed_ns": 11822015,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 18692674,
+          "elapsed_ns": 10759783,
           "iterations": 8192
         }
       ]
@@ -316,107 +317,107 @@
     "parse/invalid": {
       "python": [
         {
-          "iterations": 8192,
-          "elapsed_ns": 18543602
-        },
-        {
-          "iterations": 8192,
-          "elapsed_ns": 18854095
+          "iterations": 2048,
+          "elapsed_ns": 15418437
         },
         {
           "iterations": 4096,
-          "elapsed_ns": 10059646
+          "elapsed_ns": 9887316
         },
         {
           "iterations": 8192,
-          "elapsed_ns": 20315736
+          "elapsed_ns": 19614028
         },
         {
           "iterations": 8192,
-          "elapsed_ns": 18937392
+          "elapsed_ns": 19671521
+        },
+        {
+          "iterations": 4096,
+          "elapsed_ns": 10989879
         },
         {
           "iterations": 8192,
-          "elapsed_ns": 19708435
+          "elapsed_ns": 19160148
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 14868012,
+          "elapsed_ns": 16459854,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 14960927,
+          "elapsed_ns": 14538601,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 14880319,
-          "iterations": 32768
-        },
-        {
-          "elapsed_ns": 14502106,
-          "iterations": 32768
-        },
-        {
-          "elapsed_ns": 15025334,
-          "iterations": 32768
-        },
-        {
-          "elapsed_ns": 13799182,
+          "elapsed_ns": 10118066,
           "iterations": 16384
+        },
+        {
+          "elapsed_ns": 14716278,
+          "iterations": 32768
+        },
+        {
+          "elapsed_ns": 14900301,
+          "iterations": 32768
+        },
+        {
+          "elapsed_ns": 14210326,
+          "iterations": 32768
         }
       ]
     },
     "context/validate": {
       "python": [
         {
-          "iterations": 2048,
-          "elapsed_ns": 19094412
+          "iterations": 1024,
+          "elapsed_ns": 10346294
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 19164524
-        },
-        {
-          "iterations": 2048,
-          "elapsed_ns": 19058117
+          "elapsed_ns": 18656815
         },
         {
           "iterations": 1024,
-          "elapsed_ns": 19142301
+          "elapsed_ns": 29081227
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 18789237
+          "elapsed_ns": 18791986
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 19026455
+          "elapsed_ns": 19838514
+        },
+        {
+          "iterations": 2048,
+          "elapsed_ns": 18970607
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 10994816,
+          "elapsed_ns": 11655192,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 11005338,
+          "elapsed_ns": 10899683,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 10976664,
+          "elapsed_ns": 10762820,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 10943557,
+          "elapsed_ns": 10603590,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 11120189,
+          "elapsed_ns": 10935000,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 19006871,
+          "elapsed_ns": 10730720,
           "iterations": 8192
         }
       ]
@@ -424,54 +425,54 @@
     "context/validate_error": {
       "python": [
         {
-          "iterations": 512,
-          "elapsed_ns": 9276705
+          "iterations": 1024,
+          "elapsed_ns": 16548922
         },
         {
           "iterations": 1024,
-          "elapsed_ns": 16473767
+          "elapsed_ns": 16648004
+        },
+        {
+          "iterations": 256,
+          "elapsed_ns": 13261318
         },
         {
           "iterations": 1024,
-          "elapsed_ns": 16507204
-        },
-        {
-          "iterations": 512,
-          "elapsed_ns": 8728642
+          "elapsed_ns": 16617414
         },
         {
           "iterations": 1024,
-          "elapsed_ns": 16585683
+          "elapsed_ns": 18262358
         },
         {
           "iterations": 1024,
-          "elapsed_ns": 16436065
+          "elapsed_ns": 17032973
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 11516729,
+          "elapsed_ns": 11815701,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 11686600,
+          "elapsed_ns": 12518318,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 11623319,
+          "elapsed_ns": 12164678,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 11566048,
+          "elapsed_ns": 11240568,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 11364873,
+          "elapsed_ns": 11072257,
           "iterations": 8192
         },
         {
-          "elapsed_ns": 9512606,
-          "iterations": 4096
+          "elapsed_ns": 11871257,
+          "iterations": 8192
         }
       ]
     },
@@ -479,53 +480,53 @@
       "python": [
         {
           "iterations": 128,
-          "elapsed_ns": 10611487
+          "elapsed_ns": 10525001
         },
         {
           "iterations": 128,
-          "elapsed_ns": 9959400
+          "elapsed_ns": 10333070
+        },
+        {
+          "iterations": 16,
+          "elapsed_ns": 4702272
         },
         {
           "iterations": 128,
-          "elapsed_ns": 10433430
+          "elapsed_ns": 10486438
         },
         {
           "iterations": 128,
-          "elapsed_ns": 10189772
+          "elapsed_ns": 10323032
         },
         {
           "iterations": 128,
-          "elapsed_ns": 10420394
-        },
-        {
-          "iterations": 128,
-          "elapsed_ns": 10414502
+          "elapsed_ns": 10185728
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 16003046,
+          "elapsed_ns": 15943601,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 16135214,
+          "elapsed_ns": 15365775,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 16334751,
+          "elapsed_ns": 15412218,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 16174945,
+          "elapsed_ns": 15885894,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 16080051,
+          "elapsed_ns": 15755049,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 15076252,
-          "iterations": 2048
+          "elapsed_ns": 15290997,
+          "iterations": 4096
         }
       ]
     },
@@ -533,53 +534,53 @@
       "python": [
         {
           "iterations": 8,
-          "elapsed_ns": 9837859
+          "elapsed_ns": 10684819
         },
         {
           "iterations": 8,
-          "elapsed_ns": 9829161
+          "elapsed_ns": 10021574
         },
         {
           "iterations": 8,
-          "elapsed_ns": 9934401
+          "elapsed_ns": 10749200
         },
         {
           "iterations": 8,
-          "elapsed_ns": 9812270
+          "elapsed_ns": 9843254
         },
         {
           "iterations": 8,
-          "elapsed_ns": 10239417
+          "elapsed_ns": 10568172
         },
         {
           "iterations": 8,
-          "elapsed_ns": 9908916
+          "elapsed_ns": 10176653
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 11843708,
+          "elapsed_ns": 10506515,
           "iterations": 64
         },
         {
-          "elapsed_ns": 11901665,
+          "elapsed_ns": 10041220,
           "iterations": 64
         },
         {
-          "elapsed_ns": 11983064,
+          "elapsed_ns": 13660029,
           "iterations": 64
         },
         {
-          "elapsed_ns": 11407741,
+          "elapsed_ns": 10052002,
           "iterations": 64
         },
         {
-          "elapsed_ns": 11803711,
+          "elapsed_ns": 10147609,
           "iterations": 64
         },
         {
-          "elapsed_ns": 18545700,
-          "iterations": 64
+          "elapsed_ns": 20647230,
+          "iterations": 128
         }
       ]
     },
@@ -587,53 +588,53 @@
       "python": [
         {
           "iterations": 64,
-          "elapsed_ns": 11422355
+          "elapsed_ns": 11257189
         },
         {
           "iterations": 64,
-          "elapsed_ns": 11005511
+          "elapsed_ns": 11102665
         },
         {
           "iterations": 64,
-          "elapsed_ns": 11157609
+          "elapsed_ns": 11397590
         },
         {
           "iterations": 64,
-          "elapsed_ns": 11089960
+          "elapsed_ns": 11056172
         },
         {
           "iterations": 64,
-          "elapsed_ns": 11227981
+          "elapsed_ns": 13499905
         },
         {
           "iterations": 64,
-          "elapsed_ns": 11119606
+          "elapsed_ns": 11223677
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 10757161,
+          "elapsed_ns": 10225224,
           "iterations": 512
         },
         {
-          "elapsed_ns": 10731927,
+          "elapsed_ns": 19090577,
+          "iterations": 1024
+        },
+        {
+          "elapsed_ns": 10972073,
           "iterations": 512
         },
         {
-          "elapsed_ns": 10964956,
-          "iterations": 512
+          "elapsed_ns": 18939064,
+          "iterations": 1024
         },
         {
-          "elapsed_ns": 10804820,
-          "iterations": 512
+          "elapsed_ns": 18855946,
+          "iterations": 1024
         },
         {
-          "elapsed_ns": 10854461,
-          "iterations": 512
-        },
-        {
-          "elapsed_ns": 17011456,
-          "iterations": 512
+          "elapsed_ns": 18214577,
+          "iterations": 1024
         }
       ]
     },
@@ -641,52 +642,52 @@
       "python": [
         {
           "iterations": 2,
-          "elapsed_ns": 12222491
+          "elapsed_ns": 12555235
         },
         {
           "iterations": 2,
-          "elapsed_ns": 12430901
+          "elapsed_ns": 12625572
         },
         {
           "iterations": 2,
-          "elapsed_ns": 12677808
+          "elapsed_ns": 12723827
         },
         {
           "iterations": 2,
-          "elapsed_ns": 11765661
+          "elapsed_ns": 12097680
         },
         {
           "iterations": 2,
-          "elapsed_ns": 12352626
+          "elapsed_ns": 12426585
         },
         {
           "iterations": 2,
-          "elapsed_ns": 21172268
+          "elapsed_ns": 12699886
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 12071313,
+          "elapsed_ns": 10205570,
           "iterations": 8
         },
         {
-          "elapsed_ns": 11786241,
+          "elapsed_ns": 10426602,
           "iterations": 8
         },
         {
-          "elapsed_ns": 12224105,
+          "elapsed_ns": 14150793,
           "iterations": 8
         },
         {
-          "elapsed_ns": 12079125,
+          "elapsed_ns": 10229285,
           "iterations": 8
         },
         {
-          "elapsed_ns": 12000989,
+          "elapsed_ns": 10266044,
           "iterations": 8
         },
         {
-          "elapsed_ns": 18126023,
+          "elapsed_ns": 10561376,
           "iterations": 8
         }
       ]
@@ -695,52 +696,52 @@
       "python": [
         {
           "iterations": 2048,
-          "elapsed_ns": 16748055
+          "elapsed_ns": 17015459
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 41165465
+          "elapsed_ns": 17379499
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 25182910
+          "elapsed_ns": 18496220
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 16991323
+          "elapsed_ns": 17543852
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 16865117
+          "elapsed_ns": 17879752
         },
         {
-          "iterations": 1024,
-          "elapsed_ns": 12459536
+          "iterations": 2048,
+          "elapsed_ns": 17187996
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 11658583,
+          "elapsed_ns": 12317806,
           "iterations": 16384
         },
         {
-          "elapsed_ns": 11253419,
+          "elapsed_ns": 12120883,
           "iterations": 16384
         },
         {
-          "elapsed_ns": 11736666,
+          "elapsed_ns": 14120644,
           "iterations": 16384
         },
         {
-          "elapsed_ns": 11974902,
+          "elapsed_ns": 11821305,
           "iterations": 16384
         },
         {
-          "elapsed_ns": 11529990,
+          "elapsed_ns": 12451810,
           "iterations": 16384
         },
         {
-          "elapsed_ns": 18234494,
+          "elapsed_ns": 12393215,
           "iterations": 16384
         }
       ]
@@ -749,52 +750,52 @@
       "python": [
         {
           "iterations": 128,
-          "elapsed_ns": 10418312
+          "elapsed_ns": 11492729
         },
         {
           "iterations": 128,
-          "elapsed_ns": 10638326
+          "elapsed_ns": 10438024
         },
         {
           "iterations": 128,
-          "elapsed_ns": 10388700
+          "elapsed_ns": 10510605
         },
         {
           "iterations": 128,
-          "elapsed_ns": 10556440
+          "elapsed_ns": 10420419
         },
         {
           "iterations": 128,
-          "elapsed_ns": 10408742
+          "elapsed_ns": 10761865
         },
         {
           "iterations": 128,
-          "elapsed_ns": 10688453
+          "elapsed_ns": 10288540
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 13531690,
+          "elapsed_ns": 13148743,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 11554630,
+          "elapsed_ns": 13143554,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 12152123,
+          "elapsed_ns": 14098488,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 11921746,
+          "elapsed_ns": 12533437,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 12296496,
+          "elapsed_ns": 12948593,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 17374344,
+          "elapsed_ns": 12784702,
           "iterations": 2048
         }
       ]
@@ -803,52 +804,52 @@
       "python": [
         {
           "iterations": 256,
-          "elapsed_ns": 16919775
+          "elapsed_ns": 16879398
         },
         {
           "iterations": 256,
-          "elapsed_ns": 17370569
+          "elapsed_ns": 17188108
+        },
+        {
+          "iterations": 128,
+          "elapsed_ns": 9003040
         },
         {
           "iterations": 256,
-          "elapsed_ns": 17413129
+          "elapsed_ns": 17031681
         },
         {
           "iterations": 256,
-          "elapsed_ns": 17411953
+          "elapsed_ns": 18716805
         },
         {
           "iterations": 256,
-          "elapsed_ns": 17568351
-        },
-        {
-          "iterations": 256,
-          "elapsed_ns": 17183662
+          "elapsed_ns": 16794293
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 19085482,
+          "elapsed_ns": 12265122,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 11388721,
+          "elapsed_ns": 12330175,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 12004620,
+          "elapsed_ns": 13492432,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 11112837,
+          "elapsed_ns": 12007217,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 11285910,
+          "elapsed_ns": 12543919,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 16935312,
+          "elapsed_ns": 13040610,
           "iterations": 2048
         }
       ]
@@ -857,52 +858,52 @@
       "python": [
         {
           "iterations": 32,
-          "elapsed_ns": 17091906
+          "elapsed_ns": 18825630
         },
         {
           "iterations": 32,
-          "elapsed_ns": 17421301
+          "elapsed_ns": 17083917
         },
         {
           "iterations": 32,
-          "elapsed_ns": 17295307
+          "elapsed_ns": 18360446
         },
         {
           "iterations": 32,
-          "elapsed_ns": 17077666
+          "elapsed_ns": 17635879
+        },
+        {
+          "iterations": 8,
+          "elapsed_ns": 4444645
         },
         {
           "iterations": 32,
-          "elapsed_ns": 17936725
-        },
-        {
-          "iterations": 32,
-          "elapsed_ns": 17803595
+          "elapsed_ns": 17293411
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 11543312,
+          "elapsed_ns": 12667939,
           "iterations": 256
         },
         {
-          "elapsed_ns": 11164752,
+          "elapsed_ns": 12421301,
           "iterations": 256
         },
         {
-          "elapsed_ns": 11300795,
+          "elapsed_ns": 13866943,
           "iterations": 256
         },
         {
-          "elapsed_ns": 11189049,
+          "elapsed_ns": 12169952,
           "iterations": 256
         },
         {
-          "elapsed_ns": 11350718,
+          "elapsed_ns": 12642407,
           "iterations": 256
         },
         {
-          "elapsed_ns": 16938781,
+          "elapsed_ns": 12976785,
           "iterations": 256
         }
       ]
@@ -911,53 +912,53 @@
       "python": [
         {
           "iterations": 1024,
-          "elapsed_ns": 16550030
+          "elapsed_ns": 16596333
         },
         {
           "iterations": 1024,
-          "elapsed_ns": 17256737
+          "elapsed_ns": 16308309
         },
         {
           "iterations": 1024,
-          "elapsed_ns": 16363446
+          "elapsed_ns": 16717413
         },
         {
           "iterations": 1024,
-          "elapsed_ns": 16342478
+          "elapsed_ns": 16799618
         },
         {
           "iterations": 1024,
-          "elapsed_ns": 16565469
+          "elapsed_ns": 17031147
         },
         {
           "iterations": 1024,
-          "elapsed_ns": 16629364
+          "elapsed_ns": 16728334
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 15022761,
+          "elapsed_ns": 15294810,
           "iterations": 16384
         },
         {
-          "elapsed_ns": 15212055,
+          "elapsed_ns": 14860826,
           "iterations": 16384
         },
         {
-          "elapsed_ns": 15648095,
+          "elapsed_ns": 15072903,
           "iterations": 16384
         },
         {
-          "elapsed_ns": 15236302,
+          "elapsed_ns": 15158359,
           "iterations": 16384
         },
         {
-          "elapsed_ns": 15306922,
+          "elapsed_ns": 15398021,
           "iterations": 16384
         },
         {
-          "elapsed_ns": 16045061,
-          "iterations": 8192
+          "elapsed_ns": 15278741,
+          "iterations": 16384
         }
       ]
     },
@@ -965,52 +966,52 @@
       "python": [
         {
           "iterations": 2048,
-          "elapsed_ns": 14520129
+          "elapsed_ns": 15069940
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 14900864
+          "elapsed_ns": 15174407
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 15392904
+          "elapsed_ns": 14371081
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 15045523
+          "elapsed_ns": 14737899
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 14518558
+          "elapsed_ns": 14641794
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 14752010
+          "elapsed_ns": 14567130
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 17025427,
-          "iterations": 32768
-        },
-        {
-          "elapsed_ns": 16978093,
-          "iterations": 32768
-        },
-        {
-          "elapsed_ns": 8439109,
+          "elapsed_ns": 9115422,
           "iterations": 16384
         },
         {
-          "elapsed_ns": 16852138,
-          "iterations": 32768
-        },
-        {
-          "elapsed_ns": 10213733,
+          "elapsed_ns": 10204816,
           "iterations": 16384
         },
         {
-          "elapsed_ns": 17542026,
+          "elapsed_ns": 32004570,
+          "iterations": 32768
+        },
+        {
+          "elapsed_ns": 19452846,
+          "iterations": 32768
+        },
+        {
+          "elapsed_ns": 10139922,
+          "iterations": 16384
+        },
+        {
+          "elapsed_ns": 10313119,
           "iterations": 16384
         }
       ]
@@ -1019,52 +1020,52 @@
       "python": [
         {
           "iterations": 8,
-          "elapsed_ns": 10239544
+          "elapsed_ns": 10996573
         },
         {
           "iterations": 8,
-          "elapsed_ns": 10361039
+          "elapsed_ns": 11012116
         },
         {
           "iterations": 8,
-          "elapsed_ns": 10425543
+          "elapsed_ns": 10933190
         },
         {
           "iterations": 8,
-          "elapsed_ns": 10365469
+          "elapsed_ns": 10399141
         },
         {
           "iterations": 8,
-          "elapsed_ns": 10405117
+          "elapsed_ns": 10749003
         },
         {
           "iterations": 8,
-          "elapsed_ns": 10287688
+          "elapsed_ns": 10881374
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 11691473,
+          "elapsed_ns": 10745015,
           "iterations": 64
         },
         {
-          "elapsed_ns": 11845675,
+          "elapsed_ns": 10205251,
           "iterations": 64
         },
         {
-          "elapsed_ns": 11740570,
+          "elapsed_ns": 10203153,
           "iterations": 64
         },
         {
-          "elapsed_ns": 11803984,
+          "elapsed_ns": 20235928,
+          "iterations": 128
+        },
+        {
+          "elapsed_ns": 10240025,
           "iterations": 64
         },
         {
-          "elapsed_ns": 11912621,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 18172565,
+          "elapsed_ns": 10405445,
           "iterations": 64
         }
       ]
@@ -1073,52 +1074,52 @@
       "python": [
         {
           "iterations": 128,
-          "elapsed_ns": 13692231
+          "elapsed_ns": 13452220
         },
         {
           "iterations": 128,
-          "elapsed_ns": 13099077
+          "elapsed_ns": 13897550
         },
         {
           "iterations": 128,
-          "elapsed_ns": 13664073
+          "elapsed_ns": 14023331
         },
         {
           "iterations": 128,
-          "elapsed_ns": 13569449
+          "elapsed_ns": 14154656
         },
         {
           "iterations": 128,
-          "elapsed_ns": 13808580
+          "elapsed_ns": 16070553
         },
         {
           "iterations": 128,
-          "elapsed_ns": 13536886
+          "elapsed_ns": 16263266
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 12734627,
+          "elapsed_ns": 14210019,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 12989346,
+          "elapsed_ns": 27820191,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 13255282,
+          "elapsed_ns": 13524094,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 12825777,
+          "elapsed_ns": 19894712,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 12813245,
+          "elapsed_ns": 15467837,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 13038239,
+          "elapsed_ns": 13781670,
           "iterations": 2048
         }
       ]
@@ -1127,52 +1128,52 @@
       "python": [
         {
           "iterations": 16,
-          "elapsed_ns": 13958440
+          "elapsed_ns": 13962777
         },
         {
           "iterations": 16,
-          "elapsed_ns": 13023535
+          "elapsed_ns": 12909695
         },
         {
           "iterations": 16,
-          "elapsed_ns": 13555360
+          "elapsed_ns": 13277060
         },
         {
           "iterations": 16,
-          "elapsed_ns": 13159825
+          "elapsed_ns": 13014916
         },
         {
           "iterations": 16,
-          "elapsed_ns": 14548430
+          "elapsed_ns": 14547430
         },
         {
           "iterations": 16,
-          "elapsed_ns": 13017850
+          "elapsed_ns": 13968769
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 13913691,
+          "elapsed_ns": 14272788,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 13969591,
+          "elapsed_ns": 9182584,
+          "iterations": 1024
+        },
+        {
+          "elapsed_ns": 13677441,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 14325072,
+          "elapsed_ns": 11617320,
+          "iterations": 2048
+        },
+        {
+          "elapsed_ns": 16151608,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 14216685,
-          "iterations": 4096
-        },
-        {
-          "elapsed_ns": 14080824,
-          "iterations": 4096
-        },
-        {
-          "elapsed_ns": 13978262,
+          "elapsed_ns": 13858766,
           "iterations": 4096
         }
       ]
@@ -1181,52 +1182,52 @@
       "python": [
         {
           "iterations": 4096,
-          "elapsed_ns": 17291395
+          "elapsed_ns": 18363352
+        },
+        {
+          "iterations": 1024,
+          "elapsed_ns": 12988925
         },
         {
           "iterations": 4096,
-          "elapsed_ns": 18820194
+          "elapsed_ns": 18620094
         },
         {
           "iterations": 4096,
-          "elapsed_ns": 18839016
+          "elapsed_ns": 18881676
         },
         {
           "iterations": 4096,
-          "elapsed_ns": 18110084
+          "elapsed_ns": 18811500
         },
         {
           "iterations": 4096,
-          "elapsed_ns": 18265122
-        },
-        {
-          "iterations": 4096,
-          "elapsed_ns": 18039559
+          "elapsed_ns": 17979158
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 16259570,
+          "elapsed_ns": 12871448,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 12006386,
+          "elapsed_ns": 13930529,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 12140164,
+          "elapsed_ns": 12636405,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 12497642,
+          "elapsed_ns": 10679388,
+          "iterations": 16384
+        },
+        {
+          "elapsed_ns": 13310747,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 12350687,
-          "iterations": 32768
-        },
-        {
-          "elapsed_ns": 12132719,
+          "elapsed_ns": 12720804,
           "iterations": 32768
         }
       ]
@@ -1235,52 +1236,52 @@
       "python": [
         {
           "iterations": 8192,
-          "elapsed_ns": 12180397
+          "elapsed_ns": 12860197
+        },
+        {
+          "iterations": 4096,
+          "elapsed_ns": 11496524
         },
         {
           "iterations": 8192,
-          "elapsed_ns": 12256360
+          "elapsed_ns": 12793704
         },
         {
           "iterations": 8192,
-          "elapsed_ns": 12262077
+          "elapsed_ns": 12369155
         },
         {
           "iterations": 8192,
-          "elapsed_ns": 12040276
+          "elapsed_ns": 12546866
         },
         {
           "iterations": 8192,
-          "elapsed_ns": 12258889
-        },
-        {
-          "iterations": 8192,
-          "elapsed_ns": 12376450
+          "elapsed_ns": 22487680
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 13957924,
+          "elapsed_ns": 13981078,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 14016719,
+          "elapsed_ns": 14698522,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 14032844,
+          "elapsed_ns": 13842830,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 14074277,
+          "elapsed_ns": 13926122,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 12704127,
-          "iterations": 16384
+          "elapsed_ns": 14275583,
+          "iterations": 32768
         },
         {
-          "elapsed_ns": 14232116,
+          "elapsed_ns": 14518703,
           "iterations": 32768
         }
       ]
@@ -1289,52 +1290,52 @@
       "python": [
         {
           "iterations": 16,
-          "elapsed_ns": 13005804
+          "elapsed_ns": 13197798
+        },
+        {
+          "iterations": 4,
+          "elapsed_ns": 9896854
         },
         {
           "iterations": 16,
-          "elapsed_ns": 13614138
+          "elapsed_ns": 14902135
         },
         {
           "iterations": 16,
-          "elapsed_ns": 13038013
+          "elapsed_ns": 13534271
         },
         {
           "iterations": 16,
-          "elapsed_ns": 13282557
+          "elapsed_ns": 14389561
         },
         {
-          "iterations": 16,
-          "elapsed_ns": 13430051
-        },
-        {
-          "iterations": 16,
-          "elapsed_ns": 13200303
+          "iterations": 8,
+          "elapsed_ns": 18459489
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 18793112,
+          "elapsed_ns": 19032858,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 18805499,
+          "elapsed_ns": 18713278,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 18478399,
+          "elapsed_ns": 18275955,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 19495578,
+          "elapsed_ns": 18254667,
           "iterations": 4096
         },
         {
-          "elapsed_ns": 21452155,
-          "iterations": 2048
+          "elapsed_ns": 19953631,
+          "iterations": 4096
         },
         {
-          "elapsed_ns": 18638761,
+          "elapsed_ns": 18663774,
           "iterations": 4096
         }
       ]
@@ -1343,52 +1344,52 @@
       "python": [
         {
           "iterations": 2048,
-          "elapsed_ns": 11314337
+          "elapsed_ns": 11233924
+        },
+        {
+          "iterations": 1024,
+          "elapsed_ns": 19389330
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 11390554
+          "elapsed_ns": 11996152
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 11286578
+          "elapsed_ns": 12096257
         },
         {
           "iterations": 2048,
-          "elapsed_ns": 11261064
+          "elapsed_ns": 12045730
         },
         {
-          "iterations": 2048,
-          "elapsed_ns": 10931505
-        },
-        {
-          "iterations": 2048,
-          "elapsed_ns": 11162325
+          "iterations": 1024,
+          "elapsed_ns": 9037999
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 13406661,
+          "elapsed_ns": 13508957,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 13143362,
+          "elapsed_ns": 13366162,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 13155228,
+          "elapsed_ns": 13447852,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 13196833,
+          "elapsed_ns": 13176805,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 13485878,
+          "elapsed_ns": 16639779,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 13297904,
+          "elapsed_ns": 13482610,
           "iterations": 32768
         }
       ]
@@ -1397,52 +1398,52 @@
       "python": [
         {
           "iterations": 4096,
-          "elapsed_ns": 10394845
+          "elapsed_ns": 10699586
         },
         {
           "iterations": 4096,
-          "elapsed_ns": 10793202
+          "elapsed_ns": 10690214
         },
         {
           "iterations": 4096,
-          "elapsed_ns": 10851401
+          "elapsed_ns": 17217846
         },
         {
           "iterations": 4096,
-          "elapsed_ns": 10638810
+          "elapsed_ns": 10996360
         },
         {
           "iterations": 4096,
-          "elapsed_ns": 10406386
+          "elapsed_ns": 11158214
         },
         {
           "iterations": 4096,
-          "elapsed_ns": 10461162
+          "elapsed_ns": 11133572
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 14494005,
+          "elapsed_ns": 15567320,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 13853178,
+          "elapsed_ns": 14885043,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 14632638,
+          "elapsed_ns": 14600628,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 14790602,
+          "elapsed_ns": 14738846,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 14645424,
+          "elapsed_ns": 15701259,
           "iterations": 32768
         },
         {
-          "elapsed_ns": 16677824,
+          "elapsed_ns": 14810875,
           "iterations": 32768
         }
       ]
@@ -1450,53 +1451,53 @@
     "batch-prepare/openai": {
       "python": [
         {
-          "iterations": 4,
-          "elapsed_ns": 10863536
+          "iterations": 2,
+          "elapsed_ns": 9961058
         },
         {
           "iterations": 4,
-          "elapsed_ns": 10192984
+          "elapsed_ns": 10891418
         },
         {
           "iterations": 4,
-          "elapsed_ns": 10587755
+          "elapsed_ns": 11301170
         },
         {
           "iterations": 4,
-          "elapsed_ns": 10212564
+          "elapsed_ns": 9978055
+        },
+        {
+          "iterations": 1,
+          "elapsed_ns": 14050646
         },
         {
           "iterations": 4,
-          "elapsed_ns": 10212569
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 10492995
+          "elapsed_ns": 10895170
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 10903150,
+          "elapsed_ns": 11307353,
           "iterations": 128
         },
         {
-          "elapsed_ns": 11123285,
+          "elapsed_ns": 11119212,
           "iterations": 128
         },
         {
-          "elapsed_ns": 11632387,
+          "elapsed_ns": 11282616,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10910451,
+          "elapsed_ns": 11605578,
           "iterations": 128
         },
         {
-          "elapsed_ns": 11326509,
+          "elapsed_ns": 12157772,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10939973,
+          "elapsed_ns": 11469044,
           "iterations": 128
         }
       ]
@@ -1505,52 +1506,52 @@
       "python": [
         {
           "iterations": 128,
-          "elapsed_ns": 15536671
+          "elapsed_ns": 16427726
         },
         {
           "iterations": 128,
-          "elapsed_ns": 15327111
+          "elapsed_ns": 16084191
         },
         {
           "iterations": 128,
-          "elapsed_ns": 15342177
+          "elapsed_ns": 16180847
+        },
+        {
+          "iterations": 64,
+          "elapsed_ns": 28427203
+        },
+        {
+          "iterations": 64,
+          "elapsed_ns": 8353136
         },
         {
           "iterations": 128,
-          "elapsed_ns": 15451986
-        },
-        {
-          "iterations": 128,
-          "elapsed_ns": 43421752
-        },
-        {
-          "iterations": 128,
-          "elapsed_ns": 15318199
+          "elapsed_ns": 15779679
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 13883662,
+          "elapsed_ns": 13817106,
           "iterations": 512
         },
         {
-          "elapsed_ns": 13827428,
+          "elapsed_ns": 13841845,
           "iterations": 512
         },
         {
-          "elapsed_ns": 13820571,
+          "elapsed_ns": 13571538,
           "iterations": 512
         },
         {
-          "elapsed_ns": 13662774,
+          "elapsed_ns": 13528513,
           "iterations": 512
         },
         {
-          "elapsed_ns": 13907130,
+          "elapsed_ns": 14068989,
           "iterations": 512
         },
         {
-          "elapsed_ns": 13837179,
+          "elapsed_ns": 14638502,
           "iterations": 512
         }
       ]
@@ -1558,53 +1559,53 @@
     "batch-prepare/anthropic": {
       "python": [
         {
-          "iterations": 8,
-          "elapsed_ns": 18146550
+          "iterations": 4,
+          "elapsed_ns": 11298297
         },
         {
           "iterations": 8,
-          "elapsed_ns": 18263748
+          "elapsed_ns": 87616054
+        },
+        {
+          "iterations": 2,
+          "elapsed_ns": 18459419
+        },
+        {
+          "iterations": 4,
+          "elapsed_ns": 9384715
         },
         {
           "iterations": 8,
-          "elapsed_ns": 18205496
+          "elapsed_ns": 17899394
         },
         {
           "iterations": 8,
-          "elapsed_ns": 17572975
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 18960246
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 18080393
+          "elapsed_ns": 19672081
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 10824002,
+          "elapsed_ns": 10949716,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10707727,
+          "elapsed_ns": 11288558,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10841201,
+          "elapsed_ns": 10862597,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10708756,
+          "elapsed_ns": 10901644,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10770447,
+          "elapsed_ns": 11029227,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10960920,
+          "elapsed_ns": 11230415,
           "iterations": 128
         }
       ]
@@ -1613,106 +1614,106 @@
       "python": [
         {
           "iterations": 128,
-          "elapsed_ns": 13793731
+          "elapsed_ns": 14924385
         },
         {
           "iterations": 128,
-          "elapsed_ns": 14061340
+          "elapsed_ns": 14638123
+        },
+        {
+          "iterations": 32,
+          "elapsed_ns": 9440500
         },
         {
           "iterations": 128,
-          "elapsed_ns": 14326516
+          "elapsed_ns": 14050507
         },
         {
           "iterations": 128,
-          "elapsed_ns": 13715103
+          "elapsed_ns": 13911084
         },
         {
           "iterations": 128,
-          "elapsed_ns": 14115768
-        },
-        {
-          "iterations": 128,
-          "elapsed_ns": 13766262
+          "elapsed_ns": 14181546
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 18062849,
+          "elapsed_ns": 10868238,
+          "iterations": 256
+        },
+        {
+          "elapsed_ns": 19788919,
           "iterations": 512
         },
         {
-          "elapsed_ns": 17512007,
+          "elapsed_ns": 17605999,
           "iterations": 512
         },
         {
-          "elapsed_ns": 19430627,
+          "elapsed_ns": 18738263,
           "iterations": 512
         },
         {
-          "elapsed_ns": 18478568,
-          "iterations": 512
+          "elapsed_ns": 9636338,
+          "iterations": 256
         },
         {
-          "elapsed_ns": 17711372,
-          "iterations": 512
-        },
-        {
-          "elapsed_ns": 18471908,
-          "iterations": 512
+          "elapsed_ns": 9821897,
+          "iterations": 256
         }
       ]
     },
     "batch-prepare/mistral": {
       "python": [
         {
-          "iterations": 8,
-          "elapsed_ns": 17781579
+          "iterations": 2,
+          "elapsed_ns": 9039576
         },
         {
           "iterations": 8,
-          "elapsed_ns": 17964230
+          "elapsed_ns": 19557541
         },
         {
           "iterations": 8,
-          "elapsed_ns": 17678289
+          "elapsed_ns": 18630802
+        },
+        {
+          "iterations": 4,
+          "elapsed_ns": 10188327
         },
         {
           "iterations": 8,
-          "elapsed_ns": 18189550
+          "elapsed_ns": 18470110
         },
         {
-          "iterations": 8,
-          "elapsed_ns": 17487066
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 17962090
+          "iterations": 2,
+          "elapsed_ns": 5177616
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 10803200,
+          "elapsed_ns": 15408892,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10666674,
+          "elapsed_ns": 11958533,
           "iterations": 128
         },
         {
-          "elapsed_ns": 11012705,
+          "elapsed_ns": 11054208,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10831077,
+          "elapsed_ns": 11243571,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10871613,
+          "elapsed_ns": 11781100,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10859933,
+          "elapsed_ns": 12026000,
           "iterations": 128
         }
       ]
@@ -1721,52 +1722,52 @@
       "python": [
         {
           "iterations": 128,
-          "elapsed_ns": 15195952
+          "elapsed_ns": 17438315
         },
         {
           "iterations": 128,
-          "elapsed_ns": 15934681
+          "elapsed_ns": 15211179
         },
         {
           "iterations": 128,
-          "elapsed_ns": 15554920
+          "elapsed_ns": 15875681
         },
         {
           "iterations": 128,
-          "elapsed_ns": 15639840
+          "elapsed_ns": 17121361
         },
         {
           "iterations": 128,
-          "elapsed_ns": 15713063
+          "elapsed_ns": 15495890
         },
         {
           "iterations": 128,
-          "elapsed_ns": 15586120
+          "elapsed_ns": 16182309
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 14824915,
+          "elapsed_ns": 14495604,
           "iterations": 512
         },
         {
-          "elapsed_ns": 15110311,
+          "elapsed_ns": 15400104,
           "iterations": 512
         },
         {
-          "elapsed_ns": 14144327,
+          "elapsed_ns": 13714934,
           "iterations": 512
         },
         {
-          "elapsed_ns": 14808181,
+          "elapsed_ns": 15040226,
           "iterations": 512
         },
         {
-          "elapsed_ns": 15171061,
+          "elapsed_ns": 15284442,
           "iterations": 512
         },
         {
-          "elapsed_ns": 14913973,
+          "elapsed_ns": 15373102,
           "iterations": 512
         }
       ]
@@ -1775,52 +1776,52 @@
       "python": [
         {
           "iterations": 32,
-          "elapsed_ns": 17821070
+          "elapsed_ns": 18515095
         },
         {
           "iterations": 32,
-          "elapsed_ns": 17259442
+          "elapsed_ns": 17898446
         },
         {
           "iterations": 32,
-          "elapsed_ns": 17901644
+          "elapsed_ns": 17358750
         },
         {
           "iterations": 32,
-          "elapsed_ns": 17535402
+          "elapsed_ns": 70146691
         },
         {
           "iterations": 32,
-          "elapsed_ns": 17542013
+          "elapsed_ns": 17098623
         },
         {
           "iterations": 32,
-          "elapsed_ns": 17459990
+          "elapsed_ns": 17174167
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 13694309,
+          "elapsed_ns": 14455488,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 13814812,
+          "elapsed_ns": 15241137,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 13582742,
+          "elapsed_ns": 13666342,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 13608912,
+          "elapsed_ns": 13790025,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 13120268,
+          "elapsed_ns": 14112204,
           "iterations": 2048
         },
         {
-          "elapsed_ns": 13594353,
+          "elapsed_ns": 14085945,
           "iterations": 2048
         }
       ]
@@ -1829,52 +1830,52 @@
       "python": [
         {
           "iterations": 8,
-          "elapsed_ns": 15099677
+          "elapsed_ns": 15101760
         },
         {
           "iterations": 8,
-          "elapsed_ns": 15065786
+          "elapsed_ns": 15548737
         },
         {
           "iterations": 8,
-          "elapsed_ns": 14532230
+          "elapsed_ns": 14632787
+        },
+        {
+          "iterations": 1,
+          "elapsed_ns": 4615393
         },
         {
           "iterations": 8,
-          "elapsed_ns": 14727879
+          "elapsed_ns": 15037490
         },
         {
           "iterations": 8,
-          "elapsed_ns": 14865433
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 15259503
+          "elapsed_ns": 14684622
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 11280009,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 18327509,
+          "elapsed_ns": 19387628,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10493914,
+          "elapsed_ns": 17587730,
           "iterations": 64
         },
         {
-          "elapsed_ns": 13123253,
+          "elapsed_ns": 12372147,
           "iterations": 64
         },
         {
-          "elapsed_ns": 10927549,
+          "elapsed_ns": 9317693,
           "iterations": 64
         },
         {
-          "elapsed_ns": 10339896,
+          "elapsed_ns": 10564477,
+          "iterations": 64
+        },
+        {
+          "elapsed_ns": 13007542,
           "iterations": 64
         }
       ]
@@ -1883,53 +1884,53 @@
       "python": [
         {
           "iterations": 8,
-          "elapsed_ns": 16161363
+          "elapsed_ns": 15651489
         },
         {
           "iterations": 8,
-          "elapsed_ns": 17902599
+          "elapsed_ns": 17720577
         },
         {
           "iterations": 8,
-          "elapsed_ns": 17667413
+          "elapsed_ns": 17162008
+        },
+        {
+          "iterations": 4,
+          "elapsed_ns": 12625806
         },
         {
           "iterations": 8,
-          "elapsed_ns": 17651335
+          "elapsed_ns": 15324570
         },
         {
           "iterations": 8,
-          "elapsed_ns": 15315186
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 15093759
+          "elapsed_ns": 15754607
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 21907668,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 11675179,
+          "elapsed_ns": 10696579,
           "iterations": 64
         },
         {
-          "elapsed_ns": 13395838,
+          "elapsed_ns": 20981971,
           "iterations": 64
         },
         {
-          "elapsed_ns": 19653592,
-          "iterations": 128
+          "elapsed_ns": 11110743,
+          "iterations": 64
         },
         {
-          "elapsed_ns": 30340105,
-          "iterations": 32
+          "elapsed_ns": 13708951,
+          "iterations": 64
         },
         {
-          "elapsed_ns": 19587874,
-          "iterations": 128
+          "elapsed_ns": 13446993,
+          "iterations": 64
+        },
+        {
+          "elapsed_ns": 2354961,
+          "iterations": 16
         }
       ]
     },
@@ -1937,52 +1938,52 @@
       "python": [
         {
           "iterations": 8,
-          "elapsed_ns": 17614881
+          "elapsed_ns": 14925028
         },
         {
           "iterations": 8,
-          "elapsed_ns": 14655812
+          "elapsed_ns": 15149635
         },
         {
           "iterations": 8,
-          "elapsed_ns": 14374384
+          "elapsed_ns": 14605019
         },
         {
           "iterations": 8,
-          "elapsed_ns": 16520147
+          "elapsed_ns": 15551457
+        },
+        {
+          "iterations": 4,
+          "elapsed_ns": 8476174
         },
         {
           "iterations": 8,
-          "elapsed_ns": 36475132
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 15049488
+          "elapsed_ns": 17793868
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 11400137,
+          "elapsed_ns": 14039749,
           "iterations": 64
         },
         {
-          "elapsed_ns": 18683045,
+          "elapsed_ns": 20917598,
           "iterations": 128
         },
         {
-          "elapsed_ns": 18979535,
+          "elapsed_ns": 19566976,
           "iterations": 128
         },
         {
-          "elapsed_ns": 13646330,
+          "elapsed_ns": 10649692,
           "iterations": 64
         },
         {
-          "elapsed_ns": 11429161,
-          "iterations": 64
+          "elapsed_ns": 24716248,
+          "iterations": 128
         },
         {
-          "elapsed_ns": 10522321,
+          "elapsed_ns": 14237379,
           "iterations": 64
         }
       ]
@@ -1991,52 +1992,52 @@
       "python": [
         {
           "iterations": 4,
-          "elapsed_ns": 16567902
+          "elapsed_ns": 15614824
         },
         {
           "iterations": 4,
-          "elapsed_ns": 16695987
+          "elapsed_ns": 16145965
         },
         {
           "iterations": 4,
-          "elapsed_ns": 15243637
+          "elapsed_ns": 20940379
         },
         {
           "iterations": 4,
-          "elapsed_ns": 16604893
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 8688549
+          "elapsed_ns": 16872396
         },
         {
           "iterations": 4,
-          "elapsed_ns": 16969727
+          "elapsed_ns": 16359074
+        },
+        {
+          "iterations": 4,
+          "elapsed_ns": 15878933
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 10266655,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 19080639,
+          "elapsed_ns": 18216182,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10345716,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 27043260,
+          "elapsed_ns": 18312694,
           "iterations": 128
         },
         {
-          "elapsed_ns": 14534639,
+          "elapsed_ns": 13068941,
           "iterations": 64
         },
         {
-          "elapsed_ns": 17939224,
+          "elapsed_ns": 18834928,
+          "iterations": 128
+        },
+        {
+          "elapsed_ns": 13358450,
+          "iterations": 64
+        },
+        {
+          "elapsed_ns": 19155449,
           "iterations": 128
         }
       ]
@@ -2045,52 +2046,52 @@
       "python": [
         {
           "iterations": 8,
-          "elapsed_ns": 12190699
+          "elapsed_ns": 13198236
         },
         {
           "iterations": 8,
-          "elapsed_ns": 12507607
+          "elapsed_ns": 16482595
         },
         {
           "iterations": 8,
-          "elapsed_ns": 11703325
+          "elapsed_ns": 54013807
         },
         {
           "iterations": 8,
-          "elapsed_ns": 11996324
+          "elapsed_ns": 13305343
         },
         {
           "iterations": 8,
-          "elapsed_ns": 12299663
+          "elapsed_ns": 11736939
         },
         {
           "iterations": 8,
-          "elapsed_ns": 12077030
+          "elapsed_ns": 11617639
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 11373671,
+          "elapsed_ns": 11748058,
           "iterations": 64
         },
         {
-          "elapsed_ns": 10536313,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 13205308,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 13053483,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 18134756,
+          "elapsed_ns": 18337859,
           "iterations": 128
         },
         {
-          "elapsed_ns": 10459411,
+          "elapsed_ns": 14174273,
+          "iterations": 64
+        },
+        {
+          "elapsed_ns": 18865499,
+          "iterations": 128
+        },
+        {
+          "elapsed_ns": 21126758,
+          "iterations": 128
+        },
+        {
+          "elapsed_ns": 10963040,
           "iterations": 64
         }
       ]
@@ -2098,54 +2099,54 @@
     "http/mistral": {
       "python": [
         {
-          "iterations": 1,
-          "elapsed_ns": 10416828
-        },
-        {
-          "iterations": 1,
-          "elapsed_ns": 16196019
-        },
-        {
-          "iterations": 1,
-          "elapsed_ns": 10163762
-        },
-        {
-          "iterations": 1,
-          "elapsed_ns": 10517245
+          "iterations": 2,
+          "elapsed_ns": 19241456
         },
         {
           "iterations": 2,
-          "elapsed_ns": 21110221
+          "elapsed_ns": 17551791
+        },
+        {
+          "iterations": 2,
+          "elapsed_ns": 152489376
+        },
+        {
+          "iterations": 2,
+          "elapsed_ns": 157659668
         },
         {
           "iterations": 1,
-          "elapsed_ns": 10261157
+          "elapsed_ns": 8910578
+        },
+        {
+          "iterations": 2,
+          "elapsed_ns": 17298108
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 12617053,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 18247508,
+          "elapsed_ns": 18618059,
           "iterations": 128
         },
         {
-          "elapsed_ns": 18624342,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 59949593,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 13845829,
+          "elapsed_ns": 10373745,
           "iterations": 64
         },
         {
-          "elapsed_ns": 11638968,
+          "elapsed_ns": 11899939,
           "iterations": 64
+        },
+        {
+          "elapsed_ns": 11026907,
+          "iterations": 64
+        },
+        {
+          "elapsed_ns": 13509367,
+          "iterations": 64
+        },
+        {
+          "elapsed_ns": 18398976,
+          "iterations": 128
         }
       ]
     },
@@ -2153,52 +2154,52 @@
       "python": [
         {
           "iterations": 4,
-          "elapsed_ns": 15063160
+          "elapsed_ns": 17377289
         },
         {
           "iterations": 4,
-          "elapsed_ns": 15152491
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 20347306
+          "elapsed_ns": 15399824
         },
         {
           "iterations": 4,
-          "elapsed_ns": 15388306
+          "elapsed_ns": 15729494
         },
         {
           "iterations": 4,
-          "elapsed_ns": 15560968
+          "elapsed_ns": 15591404
         },
         {
           "iterations": 4,
-          "elapsed_ns": 15603445
+          "elapsed_ns": 15669409
+        },
+        {
+          "iterations": 4,
+          "elapsed_ns": 17791102
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 11612955,
+          "elapsed_ns": 10998208,
           "iterations": 32
         },
         {
-          "elapsed_ns": 10267602,
+          "elapsed_ns": 18846855,
+          "iterations": 64
+        },
+        {
+          "elapsed_ns": 10876254,
           "iterations": 32
         },
         {
-          "elapsed_ns": 10472410,
-          "iterations": 32
+          "elapsed_ns": 22636727,
+          "iterations": 64
         },
         {
-          "elapsed_ns": 14107996,
-          "iterations": 32
+          "elapsed_ns": 18836158,
+          "iterations": 64
         },
         {
-          "elapsed_ns": 13365899,
-          "iterations": 32
-        },
-        {
-          "elapsed_ns": 10582788,
+          "elapsed_ns": 11389298,
           "iterations": 32
         }
       ]
@@ -2207,52 +2208,52 @@
       "python": [
         {
           "iterations": 4,
-          "elapsed_ns": 15354692
+          "elapsed_ns": 14521434
         },
         {
           "iterations": 4,
-          "elapsed_ns": 14613140
+          "elapsed_ns": 14822507
         },
         {
           "iterations": 4,
-          "elapsed_ns": 16254712
+          "elapsed_ns": 15267081
         },
         {
           "iterations": 4,
-          "elapsed_ns": 16272426
+          "elapsed_ns": 14004639
         },
         {
           "iterations": 4,
-          "elapsed_ns": 15052442
+          "elapsed_ns": 13672167
         },
         {
           "iterations": 4,
-          "elapsed_ns": 15151757
+          "elapsed_ns": 14245474
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 12025314,
+          "elapsed_ns": 14307108,
           "iterations": 64
         },
         {
-          "elapsed_ns": 10285167,
+          "elapsed_ns": 11796741,
           "iterations": 64
         },
         {
-          "elapsed_ns": 12159530,
+          "elapsed_ns": 11795162,
           "iterations": 64
         },
         {
-          "elapsed_ns": 12294449,
+          "elapsed_ns": 12336746,
           "iterations": 64
         },
         {
-          "elapsed_ns": 11987354,
+          "elapsed_ns": 11992825,
           "iterations": 64
         },
         {
-          "elapsed_ns": 12418499,
+          "elapsed_ns": 13142646,
           "iterations": 64
         }
       ]
@@ -2260,53 +2261,53 @@
     "http-stream/openai": {
       "python": [
         {
-          "iterations": 2,
-          "elapsed_ns": 10472078
+          "iterations": 4,
+          "elapsed_ns": 20589488
         },
         {
           "iterations": 4,
-          "elapsed_ns": 19485399
+          "elapsed_ns": 18427726
         },
         {
           "iterations": 4,
-          "elapsed_ns": 17995822
+          "elapsed_ns": 18829040
+        },
+        {
+          "iterations": 2,
+          "elapsed_ns": 10108951
         },
         {
           "iterations": 4,
-          "elapsed_ns": 20512258
+          "elapsed_ns": 19048871
         },
         {
-          "iterations": 2,
-          "elapsed_ns": 10264366
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 10373461
+          "iterations": 4,
+          "elapsed_ns": 19720789
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 14386200,
+          "elapsed_ns": 13469190,
           "iterations": 64
         },
         {
-          "elapsed_ns": 20736233,
+          "elapsed_ns": 11806990,
           "iterations": 64
         },
         {
-          "elapsed_ns": 12863552,
+          "elapsed_ns": 13276950,
           "iterations": 64
         },
         {
-          "elapsed_ns": 19429610,
+          "elapsed_ns": 13323625,
           "iterations": 64
         },
         {
-          "elapsed_ns": 13048031,
+          "elapsed_ns": 11578063,
           "iterations": 64
         },
         {
-          "elapsed_ns": 18047466,
+          "elapsed_ns": 14175054,
           "iterations": 64
         }
       ]
@@ -2315,52 +2316,52 @@
       "python": [
         {
           "iterations": 4,
-          "elapsed_ns": 12319064
+          "elapsed_ns": 11394716
         },
         {
           "iterations": 4,
-          "elapsed_ns": 12254373
+          "elapsed_ns": 10805728
         },
         {
           "iterations": 4,
-          "elapsed_ns": 10846969
+          "elapsed_ns": 11509593
         },
         {
           "iterations": 4,
-          "elapsed_ns": 11139128
+          "elapsed_ns": 16124872
         },
         {
           "iterations": 4,
-          "elapsed_ns": 13539553
+          "elapsed_ns": 11066961
         },
         {
           "iterations": 4,
-          "elapsed_ns": 11897559
+          "elapsed_ns": 10578636
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 11783594,
+          "elapsed_ns": 17194050,
           "iterations": 64
         },
         {
-          "elapsed_ns": 16384013,
+          "elapsed_ns": 11747701,
           "iterations": 64
         },
         {
-          "elapsed_ns": 12322313,
+          "elapsed_ns": 12297364,
           "iterations": 64
         },
         {
-          "elapsed_ns": 20349347,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 11506592,
+          "elapsed_ns": 12439581,
           "iterations": 64
         },
         {
-          "elapsed_ns": 12283499,
+          "elapsed_ns": 14838397,
+          "iterations": 64
+        },
+        {
+          "elapsed_ns": 19033675,
           "iterations": 64
         }
       ]
@@ -2369,52 +2370,52 @@
       "python": [
         {
           "iterations": 4,
-          "elapsed_ns": 16395187
+          "elapsed_ns": 16572943
         },
         {
           "iterations": 4,
-          "elapsed_ns": 16411360
+          "elapsed_ns": 16218910
         },
         {
           "iterations": 4,
-          "elapsed_ns": 16783429
+          "elapsed_ns": 16358217
+        },
+        {
+          "iterations": 2,
+          "elapsed_ns": 8804316
         },
         {
           "iterations": 4,
-          "elapsed_ns": 18003301
+          "elapsed_ns": 17351094
         },
         {
           "iterations": 4,
-          "elapsed_ns": 17555930
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 17359537
+          "elapsed_ns": 22197638
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 16294076,
+          "elapsed_ns": 13009148,
           "iterations": 64
         },
         {
-          "elapsed_ns": 5624268,
-          "iterations": 16
-        },
-        {
-          "elapsed_ns": 18171839,
+          "elapsed_ns": 12770383,
           "iterations": 64
         },
         {
-          "elapsed_ns": 13714086,
+          "elapsed_ns": 13866711,
           "iterations": 64
         },
         {
-          "elapsed_ns": 13454643,
+          "elapsed_ns": 14244297,
           "iterations": 64
         },
         {
-          "elapsed_ns": 18761935,
+          "elapsed_ns": 12838525,
+          "iterations": 64
+        },
+        {
+          "elapsed_ns": 13202629,
           "iterations": 64
         }
       ]
@@ -2422,53 +2423,53 @@
     "http-parallel/openrouter": {
       "python": [
         {
-          "iterations": 4,
-          "elapsed_ns": 14117878
+          "iterations": 2,
+          "elapsed_ns": 10869946
         },
         {
           "iterations": 4,
-          "elapsed_ns": 13534953
+          "elapsed_ns": 14717441
         },
         {
           "iterations": 4,
-          "elapsed_ns": 14307843
+          "elapsed_ns": 13664877
         },
         {
           "iterations": 4,
-          "elapsed_ns": 24618606
+          "elapsed_ns": 14926710
         },
         {
           "iterations": 4,
-          "elapsed_ns": 14498963
+          "elapsed_ns": 13830425
         },
         {
           "iterations": 4,
-          "elapsed_ns": 14182500
+          "elapsed_ns": 14122851
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 11374148,
+          "elapsed_ns": 14872729,
           "iterations": 64
         },
         {
-          "elapsed_ns": 13874370,
+          "elapsed_ns": 13814610,
+          "iterations": 32
+        },
+        {
+          "elapsed_ns": 12887753,
           "iterations": 64
         },
         {
-          "elapsed_ns": 22104982,
+          "elapsed_ns": 11995892,
           "iterations": 64
         },
         {
-          "elapsed_ns": 14116418,
+          "elapsed_ns": 11495096,
           "iterations": 64
         },
         {
-          "elapsed_ns": 14389046,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 12112926,
+          "elapsed_ns": 17733182,
           "iterations": 64
         }
       ]
@@ -2476,53 +2477,53 @@
     "http-stream/openrouter": {
       "python": [
         {
+          "iterations": 2,
+          "elapsed_ns": 20086609
+        },
+        {
           "iterations": 4,
-          "elapsed_ns": 31828425
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 19563237
+          "elapsed_ns": 19221602
         },
         {
           "iterations": 2,
-          "elapsed_ns": 9218034
+          "elapsed_ns": 10106571
         },
         {
           "iterations": 2,
-          "elapsed_ns": 10459901
+          "elapsed_ns": 10707991
         },
         {
           "iterations": 2,
-          "elapsed_ns": 10479993
+          "elapsed_ns": 10219440
         },
         {
           "iterations": 2,
-          "elapsed_ns": 10290145
+          "elapsed_ns": 10148847
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 14351998,
+          "elapsed_ns": 11805131,
           "iterations": 64
         },
         {
-          "elapsed_ns": 17189076,
+          "elapsed_ns": 54835646,
+          "iterations": 16
+        },
+        {
+          "elapsed_ns": 13680283,
           "iterations": 64
         },
         {
-          "elapsed_ns": 9764924,
-          "iterations": 32
-        },
-        {
-          "elapsed_ns": 15097619,
+          "elapsed_ns": 13113960,
           "iterations": 64
         },
         {
-          "elapsed_ns": 57311790,
+          "elapsed_ns": 16886664,
           "iterations": 64
         },
         {
-          "elapsed_ns": 13054063,
+          "elapsed_ns": 47021534,
           "iterations": 64
         }
       ]
@@ -2530,107 +2531,107 @@
     "http-decision/typesafe/jev-latest": {
       "python": [
         {
-          "iterations": 8,
-          "elapsed_ns": 15840539
+          "iterations": 2,
+          "elapsed_ns": 12768611
         },
         {
           "iterations": 8,
-          "elapsed_ns": 14209797
+          "elapsed_ns": 14597965
         },
         {
           "iterations": 8,
-          "elapsed_ns": 13367562
+          "elapsed_ns": 13126996
         },
         {
           "iterations": 8,
-          "elapsed_ns": 13831083
+          "elapsed_ns": 15239594
         },
         {
           "iterations": 8,
-          "elapsed_ns": 14300590
+          "elapsed_ns": 13494917
         },
         {
           "iterations": 8,
-          "elapsed_ns": 13640418
+          "elapsed_ns": 13605706
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 10759923,
+          "elapsed_ns": 10163341,
           "iterations": 64
         },
         {
-          "elapsed_ns": 18240554,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 18893993,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 10277128,
+          "elapsed_ns": 10422789,
           "iterations": 64
         },
         {
-          "elapsed_ns": 12268142,
+          "elapsed_ns": 13019683,
           "iterations": 64
         },
         {
-          "elapsed_ns": 12393579,
+          "elapsed_ns": 12922738,
           "iterations": 64
+        },
+        {
+          "elapsed_ns": 14640819,
+          "iterations": 64
+        },
+        {
+          "elapsed_ns": 13224716,
+          "iterations": 32
         }
       ]
     },
     "http-decision/openrouter/typesafe/jev-1.14": {
       "python": [
         {
-          "iterations": 8,
-          "elapsed_ns": 14792858
+          "iterations": 2,
+          "elapsed_ns": 11191432
         },
         {
           "iterations": 8,
-          "elapsed_ns": 16010033
+          "elapsed_ns": 13584438
         },
         {
           "iterations": 8,
-          "elapsed_ns": 14858208
+          "elapsed_ns": 13764521
         },
         {
           "iterations": 8,
-          "elapsed_ns": 13532832
+          "elapsed_ns": 19717639
         },
         {
           "iterations": 8,
-          "elapsed_ns": 15966608
+          "elapsed_ns": 15692371
         },
         {
           "iterations": 8,
-          "elapsed_ns": 13499650
+          "elapsed_ns": 15921288
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 12156774,
+          "elapsed_ns": 51220451,
+          "iterations": 128
+        },
+        {
+          "elapsed_ns": 10929814,
           "iterations": 64
         },
         {
-          "elapsed_ns": 10610737,
+          "elapsed_ns": 19043948,
+          "iterations": 128
+        },
+        {
+          "elapsed_ns": 23436525,
+          "iterations": 128
+        },
+        {
+          "elapsed_ns": 10421178,
           "iterations": 64
         },
         {
-          "elapsed_ns": 12381398,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 10640862,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 11050728,
-          "iterations": 32
-        },
-        {
-          "elapsed_ns": 10245816,
+          "elapsed_ns": 14726583,
           "iterations": 64
         }
       ]
@@ -2638,53 +2639,53 @@
     "http-decision/openai/gpt-6-luna": {
       "python": [
         {
-          "iterations": 8,
-          "elapsed_ns": 14115332
+          "iterations": 2,
+          "elapsed_ns": 6851831
+        },
+        {
+          "iterations": 4,
+          "elapsed_ns": 24587474
         },
         {
           "iterations": 8,
-          "elapsed_ns": 15112150
+          "elapsed_ns": 13707911
         },
         {
           "iterations": 8,
-          "elapsed_ns": 13491684
+          "elapsed_ns": 15149482
+        },
+        {
+          "iterations": 2,
+          "elapsed_ns": 5595187
         },
         {
           "iterations": 8,
-          "elapsed_ns": 13661275
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 13968942
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 13843220
+          "elapsed_ns": 14020388
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 10567670,
+          "elapsed_ns": 7233353,
+          "iterations": 4
+        },
+        {
+          "elapsed_ns": 12682174,
           "iterations": 64
         },
         {
-          "elapsed_ns": 12440689,
+          "elapsed_ns": 13686046,
           "iterations": 64
         },
         {
-          "elapsed_ns": 11294417,
-          "iterations": 64
+          "elapsed_ns": 9955049,
+          "iterations": 32
         },
         {
-          "elapsed_ns": 12730942,
-          "iterations": 64
+          "elapsed_ns": 19488808,
+          "iterations": 32
         },
         {
-          "elapsed_ns": 10984551,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 12581117,
+          "elapsed_ns": 12816920,
           "iterations": 64
         }
       ]
@@ -2693,52 +2694,52 @@
       "python": [
         {
           "iterations": 4,
-          "elapsed_ns": 9604290
+          "elapsed_ns": 10327139
+        },
+        {
+          "iterations": 4,
+          "elapsed_ns": 10868301
         },
         {
           "iterations": 8,
-          "elapsed_ns": 18956270
+          "elapsed_ns": 20367745
         },
         {
           "iterations": 4,
-          "elapsed_ns": 9366224
+          "elapsed_ns": 9791627
         },
         {
           "iterations": 4,
-          "elapsed_ns": 9623637
+          "elapsed_ns": 9837385
         },
         {
           "iterations": 4,
-          "elapsed_ns": 10755764
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 9605381
+          "elapsed_ns": 9822687
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 13858561,
+          "elapsed_ns": 16916540,
+          "iterations": 32
+        },
+        {
+          "elapsed_ns": 12164937,
           "iterations": 64
         },
         {
-          "elapsed_ns": 13787605,
+          "elapsed_ns": 20492217,
+          "iterations": 128
+        },
+        {
+          "elapsed_ns": 12255791,
           "iterations": 64
         },
         {
-          "elapsed_ns": 13081842,
-          "iterations": 64
+          "elapsed_ns": 17587338,
+          "iterations": 16
         },
         {
-          "elapsed_ns": 10873233,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 13207141,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 10778134,
+          "elapsed_ns": 14745104,
           "iterations": 64
         }
       ]
@@ -2747,52 +2748,52 @@
       "python": [
         {
           "iterations": 2,
-          "elapsed_ns": 12576527
+          "elapsed_ns": 12930552
         },
         {
           "iterations": 2,
-          "elapsed_ns": 11276204
+          "elapsed_ns": 11466783
         },
         {
           "iterations": 2,
-          "elapsed_ns": 11401743
+          "elapsed_ns": 11807861
         },
         {
           "iterations": 2,
-          "elapsed_ns": 11938549
+          "elapsed_ns": 11576455
         },
         {
           "iterations": 2,
-          "elapsed_ns": 14909816
+          "elapsed_ns": 11927011
         },
         {
           "iterations": 2,
-          "elapsed_ns": 11795358
+          "elapsed_ns": 12802725
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 13145516,
+          "elapsed_ns": 2693686,
+          "iterations": 4
+        },
+        {
+          "elapsed_ns": 12176614,
           "iterations": 32
         },
         {
-          "elapsed_ns": 17515615,
+          "elapsed_ns": 14542230,
           "iterations": 64
         },
         {
-          "elapsed_ns": 13612005,
+          "elapsed_ns": 29279324,
+          "iterations": 64
+        },
+        {
+          "elapsed_ns": 24908763,
           "iterations": 16
         },
         {
-          "elapsed_ns": 18456632,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 13912884,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 18654435,
+          "elapsed_ns": 26476844,
           "iterations": 64
         }
       ]
@@ -2800,54 +2801,54 @@
     "http/openai/responses-tool": {
       "python": [
         {
-          "iterations": 8,
-          "elapsed_ns": 19360925
+          "iterations": 4,
+          "elapsed_ns": 10308457
         },
         {
           "iterations": 4,
-          "elapsed_ns": 10926113
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 20301253
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 19130444
+          "elapsed_ns": 9779229
         },
         {
           "iterations": 4,
-          "elapsed_ns": 9909099
+          "elapsed_ns": 9873089
+        },
+        {
+          "iterations": 4,
+          "elapsed_ns": 13574377
+        },
+        {
+          "iterations": 4,
+          "elapsed_ns": 12364698
         },
         {
           "iterations": 8,
-          "elapsed_ns": 19042400
+          "elapsed_ns": 19698950
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 4810279,
-          "iterations": 16
-        },
-        {
-          "elapsed_ns": 10356745,
+          "elapsed_ns": 11954554,
           "iterations": 64
         },
         {
-          "elapsed_ns": 41291068,
+          "elapsed_ns": 25600405,
+          "iterations": 64
+        },
+        {
+          "elapsed_ns": 9777457,
+          "iterations": 64
+        },
+        {
+          "elapsed_ns": 7504842,
           "iterations": 32
         },
         {
-          "elapsed_ns": 18415508,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 13091673,
+          "elapsed_ns": 11385919,
           "iterations": 64
         },
         {
-          "elapsed_ns": 19446228,
-          "iterations": 128
+          "elapsed_ns": 10856828,
+          "iterations": 32
         }
       ]
     },
@@ -2855,484 +2856,52 @@
       "python": [
         {
           "iterations": 2,
-          "elapsed_ns": 11368445
+          "elapsed_ns": 10740961
         },
         {
           "iterations": 2,
-          "elapsed_ns": 12322335
+          "elapsed_ns": 11068620
         },
         {
           "iterations": 2,
-          "elapsed_ns": 11019647
+          "elapsed_ns": 11491676
         },
         {
           "iterations": 2,
-          "elapsed_ns": 11755060
+          "elapsed_ns": 11554278
         },
         {
           "iterations": 2,
-          "elapsed_ns": 10859739
+          "elapsed_ns": 11336996
         },
         {
           "iterations": 2,
-          "elapsed_ns": 11338071
+          "elapsed_ns": 11405680
         }
       ],
       "rust": [
         {
-          "elapsed_ns": 17517694,
+          "elapsed_ns": 13293417,
           "iterations": 64
         },
         {
-          "elapsed_ns": 15063062,
+          "elapsed_ns": 15039243,
           "iterations": 64
         },
         {
-          "elapsed_ns": 20778411,
+          "elapsed_ns": 74932115,
           "iterations": 64
         },
         {
-          "elapsed_ns": 10312166,
+          "elapsed_ns": 14724071,
           "iterations": 32
         },
         {
-          "elapsed_ns": 13377042,
+          "elapsed_ns": 15147843,
           "iterations": 64
         },
         {
-          "elapsed_ns": 18106259,
-          "iterations": 64
-        }
-      ]
-    },
-    "http/openrouter/responses-text": {
-      "python": [
-        {
-          "iterations": 4,
-          "elapsed_ns": 10923210
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 11969786
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 18741680
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 19170340
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 9654599
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 19228321
-        }
-      ],
-      "rust": [
-        {
-          "elapsed_ns": 11510092,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 12185648,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 11017329,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 19468991,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 32861034,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 18482951,
-          "iterations": 128
-        }
-      ]
-    },
-    "http-stream/openrouter/responses-text": {
-      "python": [
-        {
-          "iterations": 2,
-          "elapsed_ns": 13864295
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 12879853
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 12595836
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 11539823
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 11205206
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 11820342
-        }
-      ],
-      "rust": [
-        {
-          "elapsed_ns": 14965882,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 15077644,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 13265642,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 18609294,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 16856328,
-          "iterations": 32
-        },
-        {
-          "elapsed_ns": 13633162,
-          "iterations": 64
-        }
-      ]
-    },
-    "http/openrouter/responses-tool": {
-      "python": [
-        {
-          "iterations": 8,
-          "elapsed_ns": 18908642
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 19088494
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 18916677
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 19256905
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 10954637
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 9827450
-        }
-      ],
-      "rust": [
-        {
-          "elapsed_ns": 11575079,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 10459886,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 10649597,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 18440353,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 10201502,
-          "iterations": 32
-        },
-        {
-          "elapsed_ns": 18408008,
-          "iterations": 128
-        }
-      ]
-    },
-    "http-stream/openrouter/responses-tool": {
-      "python": [
-        {
-          "iterations": 2,
-          "elapsed_ns": 12281854
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 11819016
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 11034196
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 12722902
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 12925887
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 11326236
-        }
-      ],
-      "rust": [
-        {
-          "elapsed_ns": 14753520,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 14496168,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 11584930,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 13259206,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 26728354,
-          "iterations": 32
-        },
-        {
-          "elapsed_ns": 17926445,
-          "iterations": 64
-        }
-      ]
-    },
-    "http/mistral/responses-text": {
-      "python": [
-        {
-          "iterations": 4,
-          "elapsed_ns": 10044081
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 10719807
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 9227611
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 18986886
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 10493152
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 19096787
-        }
-      ],
-      "rust": [
-        {
-          "elapsed_ns": 11673688,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 18737372,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 10910374,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 18695097,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 23510274,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 18790212,
-          "iterations": 128
-        }
-      ]
-    },
-    "http-stream/mistral/responses-text": {
-      "python": [
-        {
-          "iterations": 2,
-          "elapsed_ns": 11841844
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 14096255
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 11797599
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 12248559
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 12205558
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 11974074
-        }
-      ],
-      "rust": [
-        {
-          "elapsed_ns": 15193175,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 14290157,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 21118782,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 10608129,
-          "iterations": 32
-        },
-        {
-          "elapsed_ns": 19661411,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 14330661,
-          "iterations": 64
-        }
-      ]
-    },
-    "http/mistral/responses-tool": {
-      "python": [
-        {
-          "iterations": 4,
-          "elapsed_ns": 10833097
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 13830151
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 19015791
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 11088087
-        },
-        {
-          "iterations": 4,
-          "elapsed_ns": 9750084
-        },
-        {
-          "iterations": 8,
-          "elapsed_ns": 19979922
-        }
-      ],
-      "rust": [
-        {
-          "elapsed_ns": 10559490,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 18707631,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 18814245,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 18584882,
-          "iterations": 128
-        },
-        {
-          "elapsed_ns": 11889007,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 20261800,
-          "iterations": 128
-        }
-      ]
-    },
-    "http-stream/mistral/responses-tool": {
-      "python": [
-        {
-          "iterations": 2,
-          "elapsed_ns": 11991140
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 12218081
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 12026117
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 11403096
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 11921300
-        },
-        {
-          "iterations": 2,
-          "elapsed_ns": 12563887
-        }
-      ],
-      "rust": [
-        {
-          "elapsed_ns": 12082410,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 15372901,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 18365255,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 19093925,
-          "iterations": 64
-        },
-        {
-          "elapsed_ns": 10043059,
-          "iterations": 32
-        },
-        {
-          "elapsed_ns": 13822334,
+          "elapsed_ns": 12641616,
           "iterations": 64
         }
       ]

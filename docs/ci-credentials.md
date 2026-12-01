@@ -31,7 +31,7 @@ cargo fetch --locked
 
 ```sh
 ref=../instructor-reference
-"$ref/.venv/bin/python" scripts/paired_replay.py --python-repo "$ref" --output replay.json
+"$ref/.venv/bin/python" scripts/paired_replay.py --python-repo "$ref" --strict --output replay.json
 ```
 
 Add `--provider openrouter` to select just OpenRouter generation and routed Jev, or choose any provider from `--help`. The runner verifies the clean Python reference, builds the Rust integration test with `cargo test --offline --locked --no-run` and starts the server on `127.0.0.1` at an ephemeral port. Test processes receive a fresh environment and synthetic credentials. The Rust test binary uses loopback endpoints. Python redirects the expected SDK hosts to the fixture port and restricts socket resolution and connections to that address. On Linux, add `--isolate-network` to require a network namespace with loopback as its only interface during execution. This option requires permission to create user and network namespaces.
@@ -52,16 +52,9 @@ Forty pairs use different generation protocols. Rust calls Responses for the Ope
 
 ### Inspect the Gemini retry result
 
-| Python reference | Assertion pairs passed | Operations matched | Identical trace summaries | Rust / Python requests |
-| --- | ---: | ---: | ---: | ---: |
-| Earlier CI pin `0ab894f` | 75 / 75 | 74 / 75 | 35 / 75 | 82 / 81 |
-| Local retry-test revision `0d5558b` | 75 / 75 | 75 / 75 | 35 / 75 | 82 / 82 |
+At Rust `bdeabbc` and Python `06b5779`, **all 75 assertion pairs passed and all 75 operations matched** under `--strict --isolate-network`. Each client sent 82 loopback requests. Trace summaries were identical for 35 pairs. The 14 streaming pairs consumed 112 events in Rust and 68 in Python. One Rust HTTP test additionally holds back the next fragment until the caller receives a preview. [Rust revision](https://github.com/567-labs/instructor-rs/tree/bdeabbcbfc4d719557ec0aff90624f3795c3f672) · [Python revision](https://github.com/567-labs/instructor/tree/06b577966efe31bc4943dabf9234010aa8e06721) · [Incremental delivery test](https://github.com/567-labs/instructor-rs/pull/51)
 
-The runs exercised Rust revision `c7dcb29` on a Linux network with only loopback enabled. The 14 streaming pairs received 112 native events in Rust and 68 in Python. The tests check the final typed result or the emitted records. Rust also checks for a partial name before the age arrives. For an end-to-end check of incremental delivery, a separate HTTP test waits until the application receives the preview before sending the next fragment. [Incremental delivery test](https://github.com/567-labs/instructor-rs/pull/51)
-
-In the earlier Gemini case at `0ab894f`, `google-genai` 2.8.0 invokes the model validator on the first reply and catches its error. Python Instructor validates the same reply again. This satisfies the test’s two-validation assertion after one HTTP request. Rust sends a second request with feedback. The replay labels this case as a known difference on the pinned revision. Add `--strict` to fail on it. The default run fails on unexpected operation differences, fixture errors, skips or failing assertions. Earlier replay results used matching endpoint paths for all 75 pairs. [Pinned retry test](https://github.com/567-labs/instructor/blob/0ab894f0661a6968b17e67cf5b7657f1fcb3b9f7/tests/llm/test_core_providers/test_retries.py) · [Earlier replay](https://github.com/567-labs/instructor-rs/blob/179ddb5db5c334e1f55380ec2cb2d6b75cc5d336/docs/ci-credentials.md#inspect-the-gemini-retry-result)
-
-The candidate Python test counts completion attempts using the `completion:kwargs` hook and rejects every validation of the first completion. Both clients then perform a reask with feedback. To compare a local candidate, point `--python-repo` to its clean checkout and set `--python-revision` to the full commit SHA. Use its locked dependencies and add `--strict --isolate-network` to repeat the second comparison on Linux.
+The retry test rejects every validation of the first completion. Each client sends a second request with corrective feedback. At the previous Python pin `0ab894f`, Google’s SDK and Instructor could each validate the same response, satisfying the test after a single HTTP request. At Rust `c7dcb29` and that pin, all 75 assertion pairs passed and 74 operations matched. To reproduce the older comparison, pass a clean checkout to `--python-repo` and supply its full commit with `--python-revision`. Strict mode flags the known difference. [Current retry test](https://github.com/567-labs/instructor/blob/06b577966efe31bc4943dabf9234010aa8e06721/tests/llm/test_core_providers/test_retries.py) · [Historical replay](https://github.com/567-labs/instructor-rs/blob/a11cd62002acc5103ca9803a01db50979f594be4/docs/ci-credentials.md#inspect-the-gemini-retry-result)
 
 Run the transport and reporting checks from the Rust root with `"$ref/.venv/bin/python" -m unittest discover -s scripts/tests`.
 

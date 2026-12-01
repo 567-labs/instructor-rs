@@ -1,15 +1,22 @@
 # Python and Rust performance
 
-The suite compares the time to produce the same typed data from the same input in each implementation. Local cases start with strings or decoded JSON. HTTP cases use the public clients and a server on the loopback interface. A run needs no provider credentials. The harness in `benchmarks/compare.py` checks its results before printing any ratios. It builds on the boundaries used in the [Python local benchmark suite](https://github.com/567-labs/instructor/blob/b01fff4e01ecab2bdcea6ad24e795bc3f549b89d/benchmarks/README.md).
+Compare the time to produce the same typed data from fixed inputs in 53 workflows. [Measured results](#recorded-results)
+
+Local cases start with strings or decoded JSON. HTTP cases use the public clients and a server on the loopback interface. A run needs no provider credentials. The harness in `benchmarks/compare.py` checks its results before printing any ratios. [Python local benchmark suite](https://github.com/567-labs/instructor/blob/06b577966efe31bc4943dabf9234010aa8e06721/benchmarks/README.md)
 
 ## Reproduce the run
 
-Start in a fresh Rust checkout containing this suite with Cargo, rustc, uv and Python 3.12 available. The commands resolve the Python dependencies from the reference checkout's lockfile and use the recorded Rust dependency graph. Dependency setup and compilation can require network access. Each timed HTTP request goes to the fixture server.
+Use Cargo, rustc, uv and Python 3.12. Start with two clean checkouts at the measured revisions. The commands resolve the Python dependencies from the reference checkout's lockfile and use the recorded Rust dependency graph. Dependency setup and compilation can require network access. Each timed HTTP request goes to the fixture server.
 
 ```sh
+rs_dir="$(mktemp -d)"
+git clone https://github.com/567-labs/instructor-rs.git "$rs_dir"
+git -C "$rs_dir" checkout --detach bdeabbcbfc4d719557ec0aff90624f3795c3f672
+cd "$rs_dir"
 ref_dir="$(mktemp -d)"
 git clone https://github.com/567-labs/instructor.git "$ref_dir"
-git -C "$ref_dir" checkout --detach b01fff4e01ecab2bdcea6ad24e795bc3f549b89d
+git -C "$ref_dir" fetch origin 06b577966efe31bc4943dabf9234010aa8e06721
+git -C "$ref_dir" checkout --detach 06b577966efe31bc4943dabf9234010aa8e06721
 uv sync --project "$ref_dir" --python 3.12 --frozen \
     --extra dev --extra google-genai --extra cohere --extra mistral
 if [ ! -e Cargo.lock ]; then
@@ -22,7 +29,7 @@ fi
 
 The driver uses the existing workspace lockfile with `--locked` when present. Compare its hash to the recorded hash to check for dependency changes. If your HTTP proxy configuration requires SOCKS support, add it to the reference environment with `uv pip install --python "$ref_dir/.venv/bin/python" 'httpx[socks]==0.28.1'`. The worker verifies that its imported Instructor package comes from `--python-repo`. The reference commit matters because the isolated benchmarks call internal Python functions used by the public clients.
 
-`--smoke` checks every case with a single measured iteration and suppresses timing comparisons. The normal run prints a Markdown table and can write a JSON report with all batch durations, iteration counts, revisions, dependency versions, source fingerprint and lockfile hashes. Increase `--target-ms` for longer batches. Use an even number of rounds to balance execution order.
+`--smoke` checks 61 cases, including eight Responses cases for OpenRouter and Mistral using the same compatible transport as OpenAI. The timed run covers 53 cases, prints a Markdown table and can save a JSON report with individual samples and the build environment. Increase `--target-ms` for longer batches. Use an even number of rounds to balance execution order.
 
 ## Workloads
 
@@ -34,10 +41,10 @@ The driver uses the existing workspace lockfile with `--locked` when present. Co
 | Local streams | Start with the same pre-split ASCII payload and collect all typed snapshots or iterable items. In `16x128`, 16 is the record count and 128 is the maximum bytes per fragment. The synchronous and asynchronous cases call the libraries' fragment parsers directly. The async cases use an already-created event loop or current-thread Tokio runtime with an immediately available source. |
 | First yield | Construct a local stream, obtain one typed snapshot or complete item and drop the stream. The first partial contains ID zero and an absent title. These times include cleanup. |
 | Local decisions | Build the request body from the same annotated or derived ticket, including a templated instruction, two choices, a Noul probability and a three-level score scaled to 0–10. Parse pre-decoded responses with a prepared model. A raw score of 1.5 maps to 7.5 and a raw score of 3 must fail. Jev uses a map of answers. OpenAI uses an ordered array with a predicate. |
-| Batch | Prepare a complete in-memory JSONL buffer from 16 prompts or parse 16 successful result lines with request IDs and typed records. Cases cover OpenAI, Anthropic and Mistral. Python passes `temperature=None` on Anthropic to produce the same request fields as Rust’s Messages API version `2026-10-21`. The Python worker redirects the processor's status messages to the null device. Rust retains the raw envelope in each parsed result. |
+| Batch | Prepare a complete in-memory JSONL buffer from 16 prompts or parse 16 successful result lines with request IDs and typed records. Cases cover OpenAI, Anthropic and Mistral. For Anthropic, Python sets `temperature=None` and Rust explicitly selects the `extract_data` tool, yielding equivalent batch request bodies. The Python worker redirects the processor's status messages to the null device. Rust retains the raw envelope in each parsed result. |
 | Cache | Repeat a typed OpenAI request using an in-process LRU of capacity 10. The initial proof call populates the cache. The fixture server confirms that subsequent requests hit the cache. |
 | HTTP creation | Send the same prompt and record schema, then return one typed record. OpenAI, OpenRouter, Anthropic and Mistral use tools. Google Gemini and Cohere use their native schema output. The retry case receives one invalid OpenAI tool result, reasks with feedback and accepts the corrected record. |
-| HTTP Responses | Use the default endpoint and text schema or a named function through OpenAI, OpenRouter and Mistral. Each provider has four cases covering both output modes with complete responses and three streamed partials. OpenRouter uses a provider-qualified model ID. |
+| HTTP Responses | Time four OpenAI cases selecting text or a named tool with complete and streamed replies. Smoke checks also cover OpenRouter and Mistral. |
 | HTTP parallel tools | Send two different tool definitions through OpenAI, Anthropic or OpenRouter, and consume both returned calls in order. The first returns one record and the second a batch of two records. Rust uses a typed enum and Python an iterable over a union. |
 | HTTP streaming | Consume a complete OpenAI, OpenRouter or Anthropic tool call delivered in three argument fragments over server-sent events. The fixture writes the framed events together without delays. |
 | HTTP decisions | Call the blocking Decisions client with a mixed ticket model against a fixed answer for direct Jev, Jev through OpenRouter or native OpenAI. The measured work includes preparation, HTTP and typed answer validation. |
@@ -46,11 +53,11 @@ The driver uses the existing workspace lockfile with `--locked` when present. Co
 
 ## Timing method
 
-The `responses-text` and `responses-tool` cases send `input` to `/v1/responses`. Rust selects the provider’s default configuration for text or `Mode::Tools` for functions. Python uses `from_openai` with `Mode.RESPONSES_TOOLS` and a loopback base URL for all three compatible endpoints. This handler generates both a function and a text schema. Its text cases pass `tool_choice="none"`. The server checks the schema properties and counts requests for each output mode. In streaming cases it returns the same three text or argument deltas to both clients. The comparisons cover SDK and protocol handling for fixed outputs. [Python Responses handler](https://github.com/567-labs/instructor/blob/b01fff4e01ecab2bdcea6ad24e795bc3f549b89d/instructor/v2/providers/openai/handlers.py#L1235)
+The OpenAI Responses cases use Rust’s `Mode::ResponsesTools` and Python’s `Mode.RESPONSES_TOOLS`. Each request sets `store=false` and includes a function and a text schema. The text case sets `tool_choice="none"`, and the tool case selects the function with parallel calls disabled. The fixture checks that both schemas agree and require an integer ID and string title. Each streaming response contains three deltas. Python names the streaming function `PartialRecord` and Rust names it `Record`. The server echoes the requested name. For Cohere v2, the server checks that `response_format.json_schema` carries the same record constraints. [Python Responses handler](https://github.com/567-labs/instructor/blob/06b577966efe31bc4943dabf9234010aa8e06721/instructor/v2/providers/openai/handlers.py#L1235) · [Python Cohere handler](https://github.com/567-labs/instructor/blob/06b577966efe31bc4943dabf9234010aa8e06721/instructor/v2/providers/cohere/handlers.py#L360)
 
-The original OpenAI, OpenRouter and Mistral generation cases explicitly select Chat Completions in Rust, matching Python’s provider integrations. OpenAI and Mistral batch cases prepare and parse Chat jobs. The Google case measures a common schema extraction across two protocols. Rust receives a model output step from `/v1/interactions` and Python a candidate from `/v1beta/models/fixture:generateContent`. The server verifies which protocol each worker used. Anthropic clients call `/v1/messages` with their respective API version headers. [Python Google integration](https://github.com/567-labs/instructor/tree/b01fff4e01ecab2bdcea6ad24e795bc3f549b89d/instructor/v2/providers/genai)
+The original OpenAI, OpenRouter and Mistral generation cases explicitly select Chat Completions in Rust, matching Python’s provider integrations. OpenAI and Mistral batch cases prepare and parse Chat jobs. The Google case measures a common schema extraction across two protocols. Rust receives a model output step from `/v1/interactions` and Python a candidate from `/v1beta/models/fixture:generateContent`. The server verifies which protocol each worker used. Anthropic clients call `/v1/messages` with their respective API version headers. [Python Google integration](https://github.com/567-labs/instructor/tree/06b577966efe31bc4943dabf9234010aa8e06721/instructor/v2/providers/genai)
 
-Each round starts fresh Python and Rust worker processes sequentially. Their order alternates. The driver builds the Rust worker once in release mode. The workers create clients, prepare fragments, initialize model types and materialize a result for comparison outside the timed loop. HTTP clients reuse connections within a workload. The server runs in the driver process with HTTP/1.1 keep-alive and TCP_NODELAY.
+Each round starts fresh Python and Rust worker processes sequentially. Their order alternates. The driver builds the Rust worker once with default features using `cargo build --release --package instructor-ai --example benchmark --locked`. The workers create clients, prepare fragments, initialize model types and materialize a result for comparison outside the timed loop. HTTP clients reuse connections within a workload. The server runs in the driver process with HTTP/1.1 keep-alive and TCP_NODELAY.
 
 Each worker warms up a case by doubling the batch length from one until a trial reaches the target duration. It times a new batch of that length with `time.perf_counter_ns` or `Instant`. Each iteration consumes and releases its result, with Rust using `black_box`. A stream iteration covers the entire indicated consumption pattern. Parsing a decision answer excludes question preparation. Serializing results for the harness, interpreter startup, imports, Cargo compilation and reading fixtures fall outside the timer. Python uses its default garbage collector.
 
@@ -58,75 +65,67 @@ For each language the table reports the median of the round-level values `elapse
 
 ## Recorded results
 
-After the smoke run verified all 61 results, timing began on 2026-11-27 at 03:04 UTC. Each workload ran in six alternating pairs with a 10 ms calibration target. The run used an Intel Xeon Platinum 8573C, Linux x86-64, a four-CPU quota, CPython 3.12.14, Instructor 1.18.0 and rustc 1.100.0. Both checkouts were clean. Rust was at `a5de07be4b24c5cde61f0fa7c548bbef462115f1` with default features, Python at `b01fff4e01ecab2bdcea6ad24e795bc3f549b89d`. The Rust and harness source fingerprint was `cfb89040c5ae390649b6f83c8f7f54ed3e0031594976fe5a87ebbee3408acc2a`. The raw samples, versions and lockfile hashes are in `benchmarks/recorded/report.json`. [Rust checkout](https://github.com/567-labs/instructor-rs/tree/a5de07be4b24c5cde61f0fa7c548bbef462115f1) · [Python checkout](https://github.com/567-labs/instructor/tree/b01fff4e01ecab2bdcea6ad24e795bc3f549b89d)
+Rust took less time across all 53 workload medians and 318 paired rounds. The median ratios ranged from 2.96× for `batch-parse/anthropic` to 229.20× for `decision/jev-latest/questions`. Extracting one record with OpenAI Responses text took 210.94 µs in Rust and 2,502.66 µs in Python. Streaming it took 435.60 µs in Rust and 5,933.72 µs in Python. These timings include client work and immediate replies over loopback. [Reading the numbers](#interpretation-and-limitations)
 
-The workers used synthetic credentials inside a Linux network namespace exposing only loopback. The server verified 38,805 requests across output checks, calibration and timing, including 16,104 to Responses, 9,798 streaming responses and 642 invalid responses for retries. The previous 49-case suite used Chat Completions for OpenAI, OpenRouter and Mistral and the earlier Gemini protocol in both languages. The current suite adds 12 Responses cases and exercises Rust's Interactions integration. The new measurement includes the native `response_format.json_schema` field for Cohere v2. [Earlier 61-case run](https://github.com/567-labs/instructor-rs/blob/1bf2316caeccbae6d6b3216edc9fe940f81b4d56/benchmarks/recorded/report.json) · [Previous 49-case run](https://github.com/567-labs/instructor-rs/blob/4328ec17dd5905d25210fb5b39f707768a88c527/benchmarks/recorded/report.json) · [First recorded run](https://github.com/567-labs/instructor-rs/blob/def3761d0fe33db821c4ae2d52d10339ef2617d8/benchmarks/recorded/report.json)
-
-Rust took less time in all 61 workload medians and all 366 individual pairs. Ratios of medians ranged from 3.05× for `batch-parse/anthropic` to 243.74× for `decision/jev-latest/questions`. OpenAI Responses text extraction took 205.38 µs in Rust and 2,401.21 µs in Python. Streaming the same record as three partials took 289.93 µs and 5,933.48 µs respectively. For a Jev decision, the Python/Rust median ratio was 10.66× with direct routing and 10.40× through OpenRouter.
+The run started on 2026-12-01 at 21:20 UTC after all 61 smoke checks passed. Each timed workload ran in six alternating pairs with a 10 ms calibration target. The machine used an Intel Xeon Platinum 8573C with a four-CPU quota, Linux x86-64, CPython 3.12.14, Instructor 1.18.0 and rustc 1.100.0. Both checkouts were clean, with Rust at `bdeabbc` and Python at `06b5779`. The fixture verified 26,844 requests across warmup, timing and result checks, including 4,092 Responses calls, 1,872 Cohere schema requests, 5,346 streams and 936 retry-triggering responses. The raw samples, source fingerprint and dependency hashes are in `benchmarks/recorded/report.json`. [Rust checkout](https://github.com/567-labs/instructor-rs/tree/bdeabbcbfc4d719557ec0aff90624f3795c3f672) · [Python checkout](https://github.com/567-labs/instructor/tree/06b577966efe31bc4943dabf9234010aa8e06721)
 
 | Workload | Python µs/op | Rust µs/op | Python / Rust | Round ratio range |
 | --- | ---: | ---: | ---: | ---: |
-| schema/batch | 237.484 | 2.596 | 91.48× | 60.64–94.97 |
-| parse/1 | 1.637 | 0.156 | 10.48× | 5.37–10.96 |
-| parse/16 | 8.785 | 1.498 | 5.86× | 3.44–6.21 |
-| parse/128 | 60.620 | 9.339 | 6.49× | 3.88–6.57 |
-| parse/fenced | 20.470 | 1.309 | 15.64× | 8.89–16.39 |
-| parse/invalid | 2.359 | 0.455 | 5.18× | 2.86–5.60 |
-| context/validate | 9.315 | 1.343 | 6.94× | 4.00–13.99 |
-| context/validate_error | 16.159 | 1.415 | 11.42× | 6.91–12.89 |
-| partial/1x8 | 81.386 | 3.944 | 20.63× | 11.05–21.22 |
-| partial/16x16 | 1234.173 | 185.511 | 6.65× | 4.27–6.94 |
-| partial/16x128 | 174.041 | 21.152 | 8.23× | 5.23–8.49 |
-| partial/128x128 | 6195.882 | 1509.402 | 4.10× | 3.90–4.67 |
-| iterable/1x8 | 10.232 | 0.714 | 14.33× | 10.93–29.26 |
-| iterable/16x16 | 81.933 | 5.969 | 13.73× | 9.84–14.73 |
-| iterable/16x128 | 67.935 | 5.711 | 11.89× | 7.09–12.53 |
-| iterable/128x128 | 542.447 | 44.241 | 12.26× | 8.41–12.64 |
-| partial_first/16x20 | 16.170 | 0.932 | 17.35× | 8.29–18.15 |
-| iterable_first/16x20 | 7.239 | 0.519 | 13.95× | 6.73–14.59 |
-| partial_async/16x16 | 1295.407 | 184.763 | 7.01× | 4.53–7.10 |
-| iterable_async/16x16 | 106.381 | 6.303 | 16.88× | 16.14–17.24 |
-| decision/jev-latest/questions | 834.850 | 3.425 | 243.74× | 236.97–264.50 |
-| decision/jev-latest/answers | 4.440 | 0.374 | 11.88× | 8.51–12.54 |
-| decision/jev-latest/reject | 1.496 | 0.429 | 3.49× | 1.93–3.50 |
-| decision/gpt-6-luna/questions | 827.589 | 4.590 | 180.32× | 80.13–185.33 |
-| decision/gpt-6-luna/answers | 5.505 | 0.404 | 13.62× | 12.97–13.87 |
-| decision/gpt-6-luna/reject | 2.576 | 0.447 | 5.77× | 5.02–6.23 |
-| batch-prepare/openai | 2588.195 | 86.185 | 30.03× | 28.85–31.88 |
-| batch-parse/openai | 120.290 | 27.016 | 4.45× | 4.43–12.49 |
-| batch-prepare/anthropic | 2272.003 | 84.353 | 26.93× | 26.26–28.17 |
-| batch-parse/anthropic | 108.809 | 35.678 | 3.05× | 2.95–3.21 |
-| batch-prepare/mistral | 2233.979 | 84.731 | 26.37× | 25.68–26.95 |
-| batch-parse/mistral | 121.976 | 29.042 | 4.20× | 4.10–4.40 |
-| cache/hit | 548.085 | 6.641 | 82.53× | 79.96–85.57 |
-| http/openai | 1870.701 | 167.355 | 11.18× | 8.98–13.15 |
-| http/anthropic | 2113.294 | 176.789 | 11.95× | 2.02–14.37 |
-| http/openrouter | 1973.102 | 171.269 | 11.52× | 9.68–25.53 |
-| http/google | 4162.610 | 161.034 | 25.85× | 19.13–30.27 |
-| http/cohere | 1516.733 | 171.172 | 8.86× | 7.09–10.85 |
-| http/mistral | 10467.037 | 189.500 | 55.23× | 22.46–113.61 |
-| http/retry | 3868.659 | 346.808 | 11.16× | 8.73–31.09 |
-| http-parallel/openai | 3813.306 | 188.944 | 20.18× | 19.52–22.73 |
-| http-stream/openai | 5130.124 | 253.388 | 20.25× | 15.03–25.17 |
-| http-parallel/anthropic | 3018.992 | 188.024 | 16.06× | 11.97–18.83 |
-| http-stream/anthropic | 4267.871 | 269.265 | 15.85× | 11.67–21.00 |
-| http-parallel/openrouter | 3561.293 | 218.678 | 16.29× | 10.36–27.90 |
-| http-stream/openrouter | 5187.512 | 252.240 | 20.57× | 5.85–35.48 |
-| http-decision/typesafe/jev-latest | 1752.555 | 164.352 | 10.66× | 8.80–12.46 |
-| http-decision/openrouter/typesafe/jev-1.14 | 1853.192 | 178.107 | 10.40× | 5.78–12.07 |
-| http-decision/openai/gpt-6-luna | 1738.260 | 185.431 | 9.37× | 8.58–10.69 |
-| http/openai/responses-text | 2401.209 | 205.383 | 11.69× | 11.00–14.26 |
-| http-stream/openai/responses-text | 5933.477 | 289.930 | 20.47× | 6.70–34.29 |
-| http/openai/responses-tool | 2448.695 | 183.191 | 13.37× | 1.97–16.88 |
-| http-stream/openai/responses-tool | 5676.629 | 278.312 | 20.40× | 16.97–26.18 |
-| http/openrouter/responses-text | 2408.595 | 175.995 | 13.69× | 4.70–16.65 |
-| http-stream/openrouter/responses-text | 6104.044 | 234.715 | 26.01× | 10.64–30.38 |
-| http/openrouter/responses-tool | 2396.587 | 164.918 | 14.53× | 8.59–17.08 |
-| http-stream/openrouter/responses-tool | 6025.217 | 228.513 | 26.37× | 7.74–30.71 |
-| http/mistral/responses-text | 2449.059 | 158.637 | 15.44× | 7.14–18.31 |
-| http-stream/mistral/responses-text | 6044.908 | 272.301 | 22.20× | 17.88–31.57 |
-| http/mistral/responses-tool | 2602.882 | 152.641 | 17.05× | 13.12–23.66 |
-| http-stream/mistral/responses-tool | 6004.314 | 263.579 | 22.78× | 18.99–31.76 |
+| schema/batch | 240.068 | 2.573 | 93.31× | 61.93–100.56 |
+| parse/1 | 1.621 | 0.153 | 10.63× | 10.31–11.43 |
+| parse/16 | 9.922 | 1.568 | 6.33× | 4.02–9.87 |
+| parse/128 | 64.101 | 10.995 | 5.83× | 4.91–8.00 |
+| parse/fenced | 21.517 | 1.351 | 15.93× | 13.07–37.63 |
+| parse/invalid | 2.408 | 0.452 | 5.33× | 3.88–14.99 |
+| context/validate | 9.475 | 1.322 | 7.17× | 6.85–21.62 |
+| context/validate_error | 16.446 | 1.446 | 11.38× | 10.64–34.88 |
+| partial/1x8 | 81.326 | 3.805 | 21.38× | 20.97–78.11 |
+| partial/16x16 | 1296.552 | 159.931 | 8.11× | 6.30–8.33 |
+| partial/16x128 | 175.632 | 18.569 | 9.46× | 8.31–11.46 |
+| partial/128x128 | 6295.202 | 1293.290 | 4.87× | 3.60–4.92 |
+| iterable/1x8 | 8.526 | 0.754 | 11.31× | 10.48–11.87 |
+| iterable/16x16 | 81.831 | 6.370 | 12.85× | 11.93–13.98 |
+| iterable/16x128 | 66.836 | 6.073 | 11.01× | 10.30–11.94 |
+| iterable/128x128 | 553.351 | 49.434 | 11.19× | 10.59–11.89 |
+| partial_first/16x20 | 16.331 | 0.929 | 17.58× | 17.36–17.75 |
+| iterable_first/16x20 | 7.173 | 0.621 | 11.55× | 7.18–13.23 |
+| partial_async/16x16 | 1363.410 | 159.729 | 8.54× | 8.19–8.63 |
+| iterable_async/16x16 | 110.070 | 7.246 | 15.19× | 7.99–18.88 |
+| decision/jev-latest/questions | 851.245 | 3.714 | 229.20× | 89.98–258.03 |
+| decision/jev-latest/answers | 4.569 | 0.400 | 11.44× | 7.07–29.84 |
+| decision/jev-latest/reject | 1.566 | 0.431 | 3.63× | 3.52–6.26 |
+| decision/gpt-6-luna/questions | 915.365 | 4.563 | 200.62× | 177.52–541.56 |
+| decision/gpt-6-luna/answers | 5.894 | 0.411 | 14.34× | 11.58–46.42 |
+| decision/gpt-6-luna/reject | 2.701 | 0.453 | 5.96× | 5.50–9.43 |
+| batch-prepare/openai | 2774.543 | 88.970 | 31.19× | 27.51–147.93 |
+| batch-parse/openai | 127.377 | 27.011 | 4.72× | 4.31–16.81 |
+| batch-prepare/anthropic | 2641.792 | 85.855 | 30.77× | 25.97–124.18 |
+| batch-parse/anthropic | 112.577 | 38.004 | 2.96× | 2.75–8.58 |
+| batch-prepare/mistral | 2495.887 | 92.733 | 26.91× | 25.08–37.55 |
+| batch-parse/mistral | 125.227 | 29.614 | 4.23× | 3.95–4.81 |
+| cache/hit | 550.894 | 6.884 | 80.02× | 75.16–325.55 |
+| http/openai | 1883.703 | 179.192 | 10.51× | 7.07–31.70 |
+| http/anthropic | 2057.288 | 191.857 | 10.72× | 6.76–14.74 |
+| http/openrouter | 1918.818 | 179.749 | 10.68× | 8.50–11.94 |
+| http/google | 4063.130 | 148.400 | 27.38× | 19.59–28.67 |
+| http/cohere | 1656.474 | 168.175 | 9.85× | 8.48–30.49 |
+| http/mistral | 9265.653 | 167.193 | 55.42× | 42.21–457.53 |
+| http/retry | 3924.863 | 341.788 | 11.48× | 11.02–13.31 |
+| http-parallel/openai | 3595.863 | 190.075 | 18.92× | 16.24–20.71 |
+| http-stream/openai | 4846.208 | 207.817 | 23.32× | 22.26–26.32 |
+| http-parallel/anthropic | 2807.710 | 213.109 | 13.17× | 8.89–20.74 |
+| http-stream/anthropic | 4240.505 | 204.780 | 20.71× | 18.87–26.90 |
+| http-parallel/openrouter | 3605.037 | 216.879 | 16.62× | 8.52–23.39 |
+| http-stream/openrouter | 5092.072 | 238.804 | 21.32× | 1.40–54.45 |
+| http-decision/typesafe/jev-latest | 1762.729 | 202.675 | 8.70× | 4.12–40.20 |
+| http-decision/openrouter/typesafe/jev-1.14 | 1975.854 | 176.938 | 11.17× | 8.65–13.98 |
+| http-decision/openai/gpt-6-luna | 2345.639 | 262.470 | 8.94× | 1.89–31.02 |
+| http/openai/responses-text | 2502.657 | 210.944 | 11.86× | 2.24–15.90 |
+| http-stream/openai/responses-text | 5933.718 | 435.595 | 13.62× | 3.83–25.98 |
+| http/openai/responses-tool | 2522.693 | 210.658 | 11.98× | 6.11–17.38 |
+| http-stream/openai/responses-tool | 5685.669 | 235.837 | 24.11× | 4.91–28.87 |
+
+In the previous 61-case report, Rust sent `response_format.json_schema` for Cohere v2 and Python sent `response_format.schema`. The 8.86× ratio in that report measures handling the same reply across different request contracts. Its twelve Responses rows shared a transport, with Python submitting both a function and text schema. [Previous 61-case report](https://github.com/567-labs/instructor-rs/blob/678f295119fe5201fbb1e3ca28cbcd31efaeb9ed/benchmarks/recorded/report.json) · [Earlier 49-case report](https://github.com/567-labs/instructor-rs/blob/4328ec17dd5905d25210fb5b39f707768a88c527/benchmarks/recorded/report.json)
 
 ## Interpretation and limitations
 
@@ -134,9 +133,11 @@ The fixtures have fixed field types, short strings and predictable chunk boundar
 
 HTTP timings include the provider SDK on the Python side, the Rust HTTP client, the fixture server and OS scheduling. Both workers reuse their native client stacks. Provider requests can differ in optional metadata and schema representation. The server simulates immediate responses and the measurements exclude remote network latency, model inference and token generation delays. These ratios describe the measured client workflows on this machine. Python also uses native Rust components through Pydantic Core and jiter.
 
-The report measures warmed wall-clock time. We paused the project’s other builds for the timed rounds. The shared cgroup reported 74.983 ms of CPU throttling during the rounds. CPU frequency, shared host activity, allocator state, compiler optimizations and interpreter versions affect the results. For `http/openai/responses-tool`, the six paired ratios ranged from 1.97× to 16.88×. A 10 ms calibration target can yield small batches for expensive operations. Memory use, tail latency and sustained concurrent throughput require separate measurements.
+The report measures warmed wall-clock time with synthetic replies in a loopback-only Linux network. The shared cgroup recorded 85.789 ms of CPU throttling during the rounds. CPU frequency, other host activity, allocator state and compiler versions affect the results. Check the range column for variability. A 10 ms calibration target can yield small batches for expensive operations. Memory use, tail latency and concurrent throughput require separate measurements.
 
-The three Responses providers share one loopback fixture and Python’s OpenAI-compatible transport. Their timings describe processing the same record through each Rust provider configuration. Production provider behavior requires independent validation. Google uses different SDK protocols across the two languages. Batch timings cover in-memory preparation and parsing. Isolating disk downloads or the cost of a particular feature requires a dedicated workload. To compare revisions, alternate them under the same conditions.
+HTTP stream timings cover the entire response. Both explicit Responses choices can yield a preview while more deltas are pending. In hybrid mode with automatic tool choice, Rust can hold text until completion while waiting for a matching function. [Choosing a streaming mode](streaming.md#handle-errors-and-cancellation)
+
+The Responses smoke checks exercise three Rust provider configurations sharing Python’s OpenAI-compatible transport. Google uses different SDK protocols across languages. Batch timings cover in-memory preparation and parsing. To measure disk downloads or isolate a specific change, add a dedicated workload and alternate revisions under the same conditions.
 
 ## Inspect the dependency graph
 
