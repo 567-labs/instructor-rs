@@ -527,6 +527,58 @@ fn blocking_provider_http_contracts() {
 }
 
 #[test]
+fn truncated_error_body_preserves_status_and_request_id_for_every_transport() {
+    use instructor_ai::{BlockingClient, HttpErrorDetails, Provider, ProviderConfig, Request};
+    use std::io::{self, Read, Write};
+    use std::net::{Shutdown, TcpListener};
+
+    fn check(details: Option<HttpErrorDetails>) {
+        let details = details.unwrap();
+        assert_eq!(details.status, 429);
+        assert_eq!(details.request_id.as_deref(), Some("req_limited"));
+        assert_eq!(details.code, None);
+    }
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for socket in listener.incoming().take(3) {
+            let mut socket = socket.unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            socket.read_exact(&mut [0]).unwrap();
+            socket.write_all(b"HTTP/1.1 429 Too Many Requests\r\nx-request-id: req_limited\r\nContent-Length: 200\r\nConnection: close\r\n\r\nx").unwrap();
+            socket.shutdown(Shutdown::Write).unwrap();
+            // Drain the request so the peer sees EOF after receiving the headers.
+            let _ = io::copy(&mut socket, &mut io::sink());
+        }
+    });
+    let client = BlockingClient::new(
+        ProviderConfig::new(Provider::OpenAI, "test", "fixture").with_base_url(&endpoint),
+    )
+    .unwrap();
+    let req = Request::new("query").retry_policy(|failed| {
+        check(failed.error.http_details());
+        assert!(std::error::Error::source(&failed.error).is_some());
+        None
+    });
+    check(client.create::<String>(req).unwrap_err().http_details());
+    let blocking = DecisionsConfig::new(OPENAI)
+        .unwrap()
+        .endpoint(endpoint)
+        .api_key("fixture")
+        .build_blocking()
+        .unwrap();
+    for decisions in [client.decisions().unwrap(), blocking] {
+        let err = decisions.create::<Ticket>(context()).unwrap_err();
+        check(err.http_details());
+        assert!(std::error::Error::source(&err).is_some());
+    }
+    server.join().unwrap();
+}
+
+#[test]
 fn openai_native_evidence_boolean_labels_and_prompt_cache_controls() {
     #[derive(Choices, Debug, PartialEq)]
     enum Label {

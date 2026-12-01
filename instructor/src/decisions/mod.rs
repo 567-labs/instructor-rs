@@ -66,7 +66,7 @@ pub use schema::PreparedDecision;
 pub use serde_json::Value;
 
 /// Failures stay attributable to a stage of the request. HTTP failures
-/// carry the exact response bytes, including non-JSON responses.
+/// carry the response bytes when available, including non-JSON responses.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum DecisionError {
@@ -74,6 +74,8 @@ pub enum DecisionError {
     Request(String),
     #[error("decision request failed: {0}")]
     Transport(#[from] reqwest::Error),
+    #[error(transparent)]
+    HttpBody(#[from] crate::HttpBodyError),
     #[error("decision endpoint returned {status}")]
     Http {
         status: reqwest::StatusCode,
@@ -92,6 +94,7 @@ impl DecisionError {
     /// Inspect the status, request ID and provider code of an HTTP failure.
     pub fn http_details(&self) -> Option<crate::HttpErrorDetails> {
         match self {
+            Self::HttpBody(err) => Some(err.details.clone()),
             Self::Http {
                 status,
                 body,
