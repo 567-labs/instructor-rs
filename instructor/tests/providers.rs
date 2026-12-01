@@ -87,14 +87,6 @@ fn mock(server: &mut Server, p: Provider, mode: Mode, stream: bool) -> Mock {
             .match_header("x-goog-api-key", "fake-key")
             .match_header("authorization", Matcher::Missing),
         Provider::Anthropic => mock
-            .match_request(|req| {
-                let body: Value = serde_json::from_slice(req.body().unwrap()).unwrap();
-                let choice = &body["tool_choice"];
-                match choice["type"].as_str() {
-                    Some("tool") => choice["disable_parallel_tool_use"] == true,
-                    _ => choice.get("disable_parallel_tool_use").is_none(),
-                }
-            })
             .match_header("x-api-key", "fake-key")
             .match_header("anthropic-version", "2026-10-21")
             .match_header("authorization", Matcher::Missing),
@@ -131,7 +123,8 @@ fn structured_request(p: Provider, mode: Mode, stream: bool, name: &str) -> Valu
             body["max_tokens"] = json!(1024);
             if tool(mode) {
                 body["tools"] = json!([{"name":name,"input_schema":shape}]);
-                body["tool_choice"] = json!({"type":"tool","name":name});
+                body["tool_choice"] =
+                    json!({"type":"tool","name":name,"disable_parallel_tool_use":true});
             } else {
                 body["output_config"] = json!({"format":{"type":"json_schema","schema":shape}});
             }
@@ -831,6 +824,7 @@ async fn anthropic_thinking_tools_use_auto_and_keep_native_options() {
         ("claude-mythos-5-2", None, "auto"),
         ("claude-haiku-5-5", None, "tool"),
         ("claude-opus-5-50", None, "tool"),
+        ("claude-sonnet-4-5", Some("enabled"), "auto"),
         ("model", Some("enabled"), "auto"),
         ("model", Some("adaptive"), "auto"),
         ("model", Some("disabled"), "tool"),
@@ -839,9 +833,14 @@ async fn anthropic_thinking_tools_use_auto_and_keep_native_options() {
             Message::system("A"),
             Message::user("Q"),
             Message::system("B"),
-        ])
-        .option("max_tokens", 4000);
-        let mut body = json!({"model":model,"max_tokens":4000,"tool_choice":{"type":expected},"system":"A\n\nB","messages":[{"role":"user","content":"Q"}]});
+        ]);
+        let limit = if model == "claude-sonnet-4-5" {
+            2048
+        } else {
+            req = req.option("max_tokens", 4000);
+            4000
+        };
+        let mut body = json!({"model":model,"max_tokens":limit,"tool_choice":{"type":expected,"disable_parallel_tool_use":true},"system":"A\n\nB","messages":[{"role":"user","content":"Q"}]});
         if expected == "auto" {
             body["system"] = json!([
                 {"type":"text","text":"A"},

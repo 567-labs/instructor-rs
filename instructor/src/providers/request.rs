@@ -207,14 +207,31 @@ impl ProviderConfig {
             body["model"] = json!(self.model);
             if self.provider == Provider::Anthropic {
                 if body.get("max_tokens").is_none() {
-                    body["max_tokens"] = json!(1024);
+                    let thinking = &body["thinking"];
+                    let budget = if thinking["type"] == "enabled" {
+                        thinking["budget_tokens"]
+                            .as_u64()
+                            .filter(|n| *n >= 1024)
+                            .ok_or_else(|| {
+                                Error::Configuration(
+                                    "Manual thinking requires budget_tokens of at least 1024"
+                                        .into(),
+                                )
+                            })?
+                    } else {
+                        0
+                    };
+                    body["max_tokens"] = budget
+                        .checked_add(1024)
+                        .ok_or_else(|| Error::Configuration("Thinking budget too large".into()))?
+                        .into();
                 }
                 if schema.is_some()
                     && self.mode == Mode::Tools
                     && body.get("tool_choice").is_none()
                     && requires_auto_choice(&self.model, &body["thinking"])
                 {
-                    body["tool_choice"] = json!({"type":"auto"});
+                    body["tool_choice"] = json!({"type":"auto","disable_parallel_tool_use":true});
                     let hint = Message::system("Return only the tool call and no additional text.");
                     system.push(&hint);
                     body["system"] = system_blocks(&system);
@@ -393,7 +410,9 @@ impl ProviderConfig {
                     }
                     _ => {
                         let strict = strict.unwrap_or(self.mode == Mode::ToolsStrict);
-                        if strict {
+                        if strict
+                            || (self.provider == Provider::Cohere && body["strict_tools"] == true)
+                        {
                             constrain_schema(&mut params, self.provider)?;
                         }
                         body["tools"] = json!([{"type":"function","function":{"name":name,"description":description}}]);
@@ -594,6 +613,16 @@ fn requires_auto_choice(model: &str, thinking: &Value) -> bool {
     })
 }
 
+fn accepts_null(schema: &Value) -> bool {
+    schema["type"] == "null"
+        || schema["type"]
+            .as_array()
+            .is_some_and(|types| types.iter().any(|t| t == "null"))
+        || schema["anyOf"]
+            .as_array()
+            .is_some_and(|variants| variants.iter().any(accepts_null))
+}
+
 // Visit schema positions, preserving ordinary properties called "items", "default", etc.
 fn constrain_schema(schema: &mut Value, provider: Provider) -> Result<(), Error> {
     let Some(map) = schema.as_object_mut() else {
@@ -604,6 +633,22 @@ fn constrain_schema(schema: &mut Value, provider: Provider) -> Result<(), Error>
         Some(t) => t == "object",
         _ => false,
     };
+    if provider == Provider::Cohere
+        && (is_object || map.contains_key("properties"))
+        && map
+            .get("required")
+            .and_then(Value::as_array)
+            .is_none_or(Vec::is_empty)
+    {
+        let key = map.get("properties").and_then(Value::as_object).and_then(|props| {
+            props.iter().find(|(_, field)| accepts_null(field))
+                .or_else(|| props.iter().next())
+                .map(|(name, _)| name)
+        }).ok_or_else(|| Error::Configuration(
+            "Cohere structured outputs require a named field in each object. Use Tools without strict_tools for dynamic keys.".into()
+        ))?;
+        map.insert("required".into(), json!([key]));
+    }
     let close = !matches!(provider, Provider::Cohere | Provider::Google);
     if close && (is_object || map.contains_key("properties")) {
         if map.contains_key("properties")
@@ -716,6 +761,40 @@ fn move_unsupported_to_description(map: &mut serde_json::Map<String, Value>, pro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cohere_requires_one_named_field_in_each_optional_object() {
+        use crate::{response_schema, Maybe};
+        let model = response_schema::<Maybe<Maybe<String>>>();
+        for mode in [Mode::JsonSchema, Mode::Tools] {
+            let provider =
+                ProviderConfig::new(Provider::Cohere, "model", "fixture").with_mode(mode);
+            let mut req = Request::new("Extract the name");
+            if mode == Mode::Tools {
+                req = req.option("strict_tools", true);
+            }
+            let body = provider.request(&req, Some(&model), false).unwrap().body;
+            let schema = match mode {
+                Mode::Tools => &body["tools"][0]["function"]["parameters"],
+                _ => &body["response_format"]["json_schema"],
+            };
+            for object in [schema, &schema["properties"]["result"]] {
+                assert!(matches!(
+                    object["required"][0].as_str(),
+                    Some("result" | "message")
+                ));
+                assert_eq!(
+                    object["properties"]["message"]["type"],
+                    json!(["string", "null"])
+                );
+            }
+            let map = response_schema::<std::collections::BTreeMap<String, String>>();
+            assert!(matches!(
+                provider.request(&req, Some(&map), false),
+                Err(Error::Configuration(_))
+            ));
+        }
+    }
 
     #[test]
     fn native_schema_translates_rust_formats_and_preserves_field_names() {
