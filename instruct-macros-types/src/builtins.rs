@@ -22,7 +22,7 @@ fn wrapped_info<T: InstructMacro + ?Sized>() -> InstructMacroResult {
 }
 
 macro_rules! metadata {
-    ($name:expr, $schema:ty) => {
+    ($name:expr) => {
         fn model_name() -> String {
             $name.to_string()
         }
@@ -34,6 +34,9 @@ macro_rules! metadata {
         fn analysis_schema() -> Value {
             crate::schema::root::<Self>(false)
         }
+    };
+    ($name:expr, $schema:ty) => {
+        metadata!($name);
 
         fn describe(generator: &mut SchemaGenerator) -> Schema {
             <$schema as JsonSchema>::json_schema(generator)
@@ -149,6 +152,9 @@ impl<T: InstructMacro> InstructMacro for Box<T> {
     fn get_info() -> InstructMacroResult {
         T::get_info()
     }
+    fn analysis_schema() -> Value {
+        T::analysis_schema()
+    }
     fn describe(generator: &mut SchemaGenerator) -> Schema {
         T::describe(generator)
     }
@@ -237,14 +243,9 @@ impl<T: PartialModel> PartialModel for Vec<T> {
 }
 
 impl<T: InstructMacro, const N: usize> InstructMacro for [T; N] {
+    metadata!(format!("Array{N}{}", T::model_name()));
     list_methods!();
 
-    fn get_info() -> InstructMacroResult {
-        wrapped_info::<Self>()
-    }
-    fn model_name() -> String {
-        format!("Array{N}{}", T::model_name())
-    }
     fn describe(generator: &mut SchemaGenerator) -> Schema {
         let mut schema = <Vec<T> as InstructMacro>::describe(generator);
         schema.insert("minItems".into(), N.into());

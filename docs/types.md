@@ -57,7 +57,7 @@ cargo run -p instructor-ai --example types
 --8<-- "instructor/examples/types.rs"
 ```
 
-`meetingTitle` appears on the wire and `meeting.title` in Rust. The `kind` tag determines which fields deserialize into `Venue`. Check the target model's schema capabilities before sending a union or open-ended map in a constrained mode. [Provider modes](providers.md)
+`meetingTitle` appears on the wire and `meeting.title` in Rust. The `kind` tag selects a `Venue` variant. For strict output, keep the tagged enum in its own field (`venue: Venue`). Flattening the variants alongside the meeting fields produces overlapping object schemas. On routes that require each object to declare all its keys, Instructor returns a configuration error before sending the request. If your application needs the flat format, use `Request::new(prompt).strict(false)` on a compatible route. [Provider modes](providers.md)
 
 ## Parse a saved completion
 

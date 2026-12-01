@@ -159,14 +159,9 @@ impl Schema {
             .or_else(|| input.strip_prefix("```"))
             .and_then(|rest| rest.strip_suffix("```"))
             .unwrap_or(input);
-        let mut typed: T = if let Some(field) = self.wrapper {
-            let mut obj: Value = serde_json::from_str(input)?;
-            let value = obj
-                .get_mut(field)
-                .ok_or_else(|| Error::Parse(format!("missing field {field}")))?;
-            serde_json::from_value(value.take())?
-        } else {
-            serde_json::from_str(input)?
+        let mut typed: T = match self.wrapper {
+            Some(key) => parse_envelope(input, key)?,
+            None => serde_json::from_str(input)?,
         };
         typed
             .validate_with_context(context)
@@ -175,9 +170,67 @@ impl Schema {
     }
 }
 
+fn parse_envelope<T: DeserializeOwned>(input: &str, key: &str) -> Result<T, Error> {
+    // deserialize_with keeps the key required even when T is an Option.
+    #[derive(serde::Deserialize)]
+    struct Content<T: DeserializeOwned> {
+        #[serde(deserialize_with = "T::deserialize")]
+        content: T,
+    }
+    #[derive(serde::Deserialize)]
+    struct Tasks<T: DeserializeOwned> {
+        #[serde(deserialize_with = "T::deserialize")]
+        tasks: T,
+    }
+    if !input.trim_start().starts_with('{') {
+        return Err(Error::Parse(format!("expected an object with field {key}")));
+    }
+    match key {
+        "content" => Ok(serde_json::from_str::<Content<T>>(input)?.content),
+        "tasks" => Ok(serde_json::from_str::<Tasks<T>>(input)?.tasks),
+        _ => unreachable!("unknown response envelope"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wrapped_values_keep_the_payloads_serde_rules() {
+        #[crate::model]
+        struct Row {
+            id: u128,
+        }
+        let context = &Value::Null;
+        let id = u128::MAX;
+        let scalar = format!(r#"{{"content":{id}}}"#);
+        let list = format!(r#"{{"tasks":[{{"id":{id}}}]}}"#);
+        assert_eq!(parse_response::<u128>(&scalar, context).unwrap(), id);
+        assert_eq!(
+            parse_response::<Vec<Row>>(&list, context).unwrap()[0].id,
+            id
+        );
+        let duplicate = r#"{"tasks":[{"id":1,"id":2}]}"#;
+        assert!(matches!(
+            parse_response::<Vec<Row>>(duplicate, context),
+            Err(Error::Parse(msg)) if msg.contains("duplicate field")
+        ));
+    }
+
+    #[test]
+    fn nullable_payload_requires_the_named_envelope_field() {
+        let parse = |input| parse_response::<Option<u32>>(input, &Value::Null);
+        assert_eq!(parse(r#"{"extra":true,"content":null}"#).unwrap(), None);
+        for invalid in [
+            "{}",
+            "[null]",
+            r#"{"tasks":null}"#,
+            r#"{"content":null,"content":1}"#,
+        ] {
+            assert!(matches!(parse(invalid), Err(Error::Parse(_))), "{invalid}");
+        }
+    }
 
     #[crate::model]
     enum Expr {
@@ -188,6 +241,9 @@ mod tests {
     #[test]
     fn wrapped_recursive_enum_refers_to_typed_payload() {
         let schema = response_schema::<Expr>();
+        let report = crate::SchemaAnalysis::from_json_schema(&schema);
+        assert!(report.has_recursion);
+        assert_eq!(report.total_fields, 3);
         let expr = &schema["properties"]["content"];
         assert_eq!(
             expr["oneOf"][1]["properties"]["Neg"]["$ref"],
