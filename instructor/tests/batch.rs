@@ -495,6 +495,18 @@ fn anth_success(reason: &str, blocks: Value) -> Value {
 }
 
 #[test]
+fn anthropic_batch_leaves_output_tokens_after_manual_thinking() {
+    let config = ProviderConfig::new(Provider::Anthropic, "claude-sonnet-4-5", "fixture");
+    let batch = Client::new(config).unwrap().batch::<Amount>().unwrap();
+    let thinking = json!({"type":"enabled", "budget_tokens":1024});
+    let request = Request::new("extract").option("thinking", thinking);
+    let requests = [request.clone(), request.option("max_tokens", 4096)];
+    let rows = lines(&batch.prepare(requests).unwrap());
+    assert_eq!(rows[0]["params"]["max_tokens"], 2048);
+    assert_eq!(rows[1]["params"]["max_tokens"], 4096);
+}
+
+#[test]
 fn anthropic_named_choices_match_the_declared_tool() {
     let batch = client(Provider::Anthropic).batch::<Amount>().unwrap();
     let prepare = |name| {
