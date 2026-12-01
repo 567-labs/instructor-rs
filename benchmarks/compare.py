@@ -159,6 +159,8 @@ def expected_calls(report, language):
                 counts["stream"] += invocations
             if "/responses-" in name:
                 counts[name.rsplit("/", 1)[1]] += invocations
+            if name == "http/cohere":
+                counts["cohere-json-schema"] += invocations
             if name == "http/google":
                 protocol = "interactions" if language == "rust" else "generateContent"
                 counts[protocol] += invocations
@@ -250,7 +252,7 @@ def main():
         )
     with fixture_server() as (endpoint, counts):
         request = {
-            "cases": list(cases()),
+            "cases": list(cases(smoke=args.smoke)),
             "target_ns": target_ms * 1_000_000,
             "python_repo": str(reference),
             "endpoint": endpoint,

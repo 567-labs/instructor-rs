@@ -117,6 +117,7 @@ fn http_config(case: &Value, endpoint: &str) -> ProviderConfig {
     let config =
         ProviderConfig::new(provider, model, "local").with_base_url(format!("{endpoint}{suffix}"));
     match (provider, case["responses"].as_str()) {
+        (Provider::OpenAI, Some(_)) => config.with_mode(Mode::ResponsesTools),
         (_, Some("text")) => config,
         (_, Some("tool")) => config.with_mode(Mode::Tools),
         (Provider::OpenAI | Provider::OpenRouter | Provider::Mistral, None) => {
@@ -201,11 +202,21 @@ fn run(case: &Value, endpoint: &str, ns: u128) -> Value {
                     .as_array()
                     .unwrap()
                     .iter()
-                    .map(|p| p.as_str().unwrap())
+                    .map(|p| {
+                        let request = Request::new(p.as_str().unwrap());
+                        if case["provider"] == "anthropic" {
+                            request.option(
+                                "tool_choice",
+                                json!({"type": "tool", "name": "extract_data"}),
+                            )
+                        } else {
+                            request
+                        }
+                    })
                     .collect();
                 measure(
                     ns,
-                    || batch.prepare(prompts.iter().copied()).unwrap(),
+                    || batch.prepare(prompts.iter().cloned()).unwrap(),
                     value,
                 )
             } else {
@@ -231,7 +242,9 @@ fn run(case: &Value, endpoint: &str, ns: u128) -> Value {
             };
             let request = || {
                 let req = Request::new("Extract ticket").max_retries(1);
-                if provider == "anthropic" {
+                if provider == "openai" && case["responses"] == "text" {
+                    req.option("tool_choice", "none")
+                } else if provider == "anthropic" {
                     req.option("max_tokens", 1024)
                 } else {
                     req
