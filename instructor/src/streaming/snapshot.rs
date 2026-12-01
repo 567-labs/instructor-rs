@@ -5,6 +5,7 @@ use crate::{
 use std::{marker::PhantomData, sync::Arc};
 
 use jiter::{JsonValue, PartialMode};
+use serde::Deserialize;
 
 use super::{Boundaries, Decoder, Error, PartialEvent, PartialModel, Value, MAX_BUFFER};
 
@@ -35,10 +36,12 @@ impl<T: ResponseModel> Snapshots<T> {
         if text.len() + self.json.len() > MAX_BUFFER {
             return Err(Error::Protocol("partial model exceeds 16 MiB".into()));
         }
-        for ch in text.chars() {
-            // Match Instructor's partial JSON sanitizer, before escape tracking.
-            // Escaped controls survive, as do DEL and C1 within strings.
-            if ch < ' ' || (!self.boundaries.quoted && ch.is_control()) {
+        for mut ch in text.chars() {
+            // Repair raw controls in strings before tracking escapes. Between
+            // tokens a control must remain a separator (e.g. "1\n2").
+            if !self.boundaries.quoted && ch.is_control() {
+                ch = ' ';
+            } else if ch < ' ' {
                 continue;
             }
             if self.json.is_empty() {
@@ -101,17 +104,42 @@ impl<T: ResponseModel + PartialModel> Decoder for Snapshots<T> {
                         continue;
                     };
                     value = content.take();
-                    path = path
-                        .split_first()
-                        .filter(|(head, _)| head.as_str() == key)
-                        .map(|(_, rest)| rest)
-                        .unwrap_or_default();
+                    if let Some((_, tail)) =
+                        path.split_first().filter(|(head, _)| head.as_str() == key)
+                    {
+                        path = tail;
+                    } else if value.is_object() || value.is_array() {
+                        let mut model =
+                            T::deserialize(value).map_err(|e| Error::Validation(e.to_string()))?;
+                        model
+                            .validate_with_context(&self.context)
+                            .map_err(Error::Validation)?;
+                        return Ok(Some(PartialEvent::Partial(model.into_partial())));
+                    }
                 }
-                T::prepare_partial(&mut value, Some(path), &self.context)
-                    .map_err(Error::Validation)?;
-                if let Ok(snapshot) = serde_json::from_value(value) {
-                    return Ok(Some(PartialEvent::Partial(snapshot)));
-                }
+                let mut snapshot = match T::Partial::deserialize(&value) {
+                    Ok(snapshot) => snapshot,
+                    // A custom deserializer can turn an unrepresentable
+                    // field into a valid partial. Start from its normalized
+                    // form and project closed children from the source.
+                    Err(_) => {
+                        let mut normalized = value.clone();
+                        T::prepare_partial(&mut normalized, Some(path), &self.context)
+                            .map_err(Error::Validation)?;
+                        let Ok(snapshot) = serde_json::from_value(normalized) else {
+                            continue;
+                        };
+                        snapshot
+                    }
+                };
+                T::prepare_projection(
+                    &mut value,
+                    Some(path),
+                    &self.context,
+                    T::slot(&mut snapshot),
+                )
+                .map_err(Error::Validation)?;
+                return Ok(Some(PartialEvent::Partial(snapshot)));
             }
         }
         Ok(None)
@@ -156,7 +184,7 @@ fn serde_value(value: &JsonValue<'_>) -> Option<Value> {
         JsonValue::Null => Value::Null,
         JsonValue::Bool(b) => Value::Bool(*b),
         JsonValue::Int(n) => (*n).into(),
-        JsonValue::BigInt(n) => Value::Number(n.to_string().parse().ok()?),
+        JsonValue::BigInt(n) => Value::Number(serde_json::Number::from_i128(n.try_into().ok()?)?),
         JsonValue::Float(f) => Value::Number(serde_json::Number::from_f64(*f)?),
         JsonValue::Str(s) => Value::String(s.to_string()),
         JsonValue::Array(a) => Value::Array(a.iter().map(serde_value).collect::<Option<_>>()?),

@@ -6,6 +6,7 @@ use std::hash::Hash;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde_json::Value;
 
+use crate::snapshots::Slot;
 use crate::{
     InstructMacro, InstructMacroResult, Parameter, ParameterInfo, PartialModel, SchemaType,
     StructInfo,
@@ -95,13 +96,9 @@ impl PartialModel for () {
 }
 
 impl<T: InstructMacro> InstructMacro for Option<T> {
-    fn prepare_partial(
-        value: &mut Value,
-        open_path: Option<&[String]>,
-        context: &Value,
-    ) -> Result<(), String> {
-        T::prepare_partial(value, open_path, context)
-    }
+    crate::__walk_snapshot!(value, open_path, context, slot, {
+        T::prepare_projection(value, open_path, context, slot)
+    });
     metadata!(
         format!("Optional{}", T::model_name()),
         Option<SchemaType<T>>
@@ -131,6 +128,12 @@ impl<T: InstructMacro> InstructMacro for Option<T> {
 }
 
 impl<T: PartialModel> PartialModel for Option<T> {
+    fn slot(partial: &mut Self::Partial) -> Option<Slot<'_>>
+    where
+        Self: 'static,
+    {
+        T::slot(partial.as_mut()?)
+    }
     type Partial = Option<T::Partial>;
     type Field = Self::Partial;
     fn into_partial(self) -> Self::Partial {
@@ -139,13 +142,9 @@ impl<T: PartialModel> PartialModel for Option<T> {
 }
 
 impl<T: InstructMacro> InstructMacro for Box<T> {
-    fn prepare_partial(
-        value: &mut Value,
-        open_path: Option<&[String]>,
-        context: &Value,
-    ) -> Result<(), String> {
-        T::prepare_partial(value, open_path, context)
-    }
+    crate::__walk_snapshot!(value, open_path, context, slot, {
+        T::prepare_projection(value, open_path, context, slot)
+    });
     fn model_name() -> String {
         T::model_name()
     }
@@ -170,6 +169,12 @@ impl<T: InstructMacro> InstructMacro for Box<T> {
 }
 
 impl<T: PartialModel> PartialModel for Box<T> {
+    fn slot(partial: &mut Self::Partial) -> Option<Slot<'_>>
+    where
+        Self: 'static,
+    {
+        T::slot(partial)
+    }
     type Partial = Box<T::Partial>;
     type Field = Option<Self::Partial>;
     fn into_partial(self) -> Self::Partial {
@@ -189,20 +194,23 @@ fn list_param<T: InstructMacro>(name: String, description: String) -> Parameter 
 
 macro_rules! list_methods {
     () => {
-        fn prepare_partial(
-            value: &mut Value,
-            open_path: Option<&[String]>,
-            context: &Value,
-        ) -> Result<(), String> {
+        crate::__walk_snapshot!(value, open_path, context, slot, {
             if let Some(items) = value.as_array_mut() {
                 for (index, item) in items.iter_mut().enumerate() {
                     if item.is_array() || item.is_object() {
-                        crate::snapshots::child::<T>(&index.to_string(), item, open_path, context)?;
+                        let key = index.to_string();
+                        crate::snapshots::child::<T>(
+                            &key,
+                            item,
+                            open_path,
+                            context,
+                            Slot::at(&mut slot, &key),
+                        )?;
                     }
                 }
             }
             Ok(())
-        }
+        });
 
         fn parameter(name: String, description: String) -> Parameter {
             list_param::<T>(name, description)
@@ -234,7 +242,19 @@ impl<T: InstructMacro> InstructMacro for Vec<T> {
     }
 }
 
+macro_rules! list_slot {
+    () => {
+        fn child_slot<'a>(partial: &'a mut Self::Partial, key: &str) -> Option<Slot<'a>>
+        where
+            Self: 'static,
+        {
+            T::slot(partial.get_mut(key.parse::<usize>().ok()?)?)
+        }
+    };
+}
+
 impl<T: PartialModel> PartialModel for Vec<T> {
+    list_slot!();
     type Partial = Vec<T::Partial>;
     type Field = Option<Self::Partial>;
     fn into_partial(self) -> Self::Partial {
@@ -258,6 +278,7 @@ impl<T: InstructMacro, const N: usize> InstructMacro for [T; N] {
 }
 
 impl<T: PartialModel, const N: usize> PartialModel for [T; N] {
+    list_slot!();
     type Partial = Vec<T::Partial>;
     type Field = Option<Self::Partial>;
     fn into_partial(self) -> Self::Partial {
@@ -268,14 +289,14 @@ impl<T: PartialModel, const N: usize> PartialModel for [T; N] {
 macro_rules! map {
     ($map:ident) => {
         impl<T: InstructMacro> InstructMacro for $map<String, T> {
-            fn prepare_partial(value: &mut Value, open_path: Option<&[String]>, context: &Value) -> Result<(), String> {
+            crate::__walk_snapshot!(value, open_path, context, slot, {
                 if let Some(fields) = value.as_object_mut() {
                     for (key, field) in fields {
-                        crate::snapshots::child::<T>(key,field,open_path,context)?;
+                        crate::snapshots::child::<T>(key,field,open_path,context,Slot::at(&mut slot,key))?;
                     }
                 }
                 Ok(())
-            }
+            });
 
             metadata!(format!("Map{}", T::model_name()), $map<String, SchemaType<T>>);
             field!();
@@ -294,6 +315,9 @@ macro_rules! map {
         }
 
         impl<T: PartialModel> PartialModel for $map<String, T> {
+            fn child_slot<'a>(partial: &'a mut Self::Partial, key: &str) -> Option<Slot<'a>> where Self: 'static {
+                T::slot(partial.get_mut(key)?)
+            }
             type Partial = $map<String, T::Partial>;
             type Field = Option<Self::Partial>;
             fn into_partial(self) -> Self::Partial {
@@ -322,7 +346,8 @@ macro_rules! set {
         }
 
         impl<T: PartialModel> PartialModel for $set<T> {
-            type Partial = Vec<T::Partial>;
+            list_slot!();
+    type Partial = Vec<T::Partial>;
             type Field = Option<Self::Partial>;
             fn into_partial(self) -> Self::Partial {
                 self.into_iter().map(T::into_partial).collect()
@@ -337,12 +362,12 @@ set!(HashSet, Eq + Hash);
 macro_rules! tuples {
     ($($ty:ident $index:tt),+) => {
         impl<$($ty: InstructMacro),+> InstructMacro for ($($ty,)+) {
-            fn prepare_partial(value: &mut Value, open_path: Option<&[String]>, context: &Value) -> Result<(), String> {
+            crate::__walk_snapshot!(value, open_path, context, slot, {
                 $(if let Some(field) = value.get_mut($index) {
-                    crate::snapshots::child::<$ty>(stringify!($index), field,open_path,context)?;
+                    crate::snapshots::child::<$ty>(stringify!($index), field,open_path,context,Slot::at(&mut slot,stringify!($index)))?;
                 })+
                 Ok(())
-            }
+            });
 
             metadata!("Tuple", ($(SchemaType<$ty>,)+));
             field!();
@@ -358,6 +383,9 @@ macro_rules! tuples {
         }
 
         impl<$($ty: PartialModel),+> PartialModel for ($($ty,)+) {
+            fn child_slot<'a>(partial: &'a mut Self::Partial, key: &str) -> Option<Slot<'a>> where Self: 'static {
+                match key { $(stringify!($index) => $ty::slot(&mut partial.$index),)+ _ => None }
+            }
             type Partial = ($($ty::Partial,)+);
             type Field = Option<Self::Partial>;
             fn into_partial(self) -> Self::Partial {

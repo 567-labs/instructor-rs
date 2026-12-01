@@ -29,7 +29,27 @@ pub trait InstructMacro {
         _value: &mut Value,
         _open_path: Option<&[String]>,
         _context: &Value,
-    ) -> Result<(), String> {
+    ) -> Result<(), String>
+    where
+        Self: 'static,
+    {
+        Ok(())
+    }
+
+    #[doc(hidden)]
+    fn prepare_projection(
+        value: &mut Value,
+        open_path: Option<&[String]>,
+        context: &Value,
+        slot: Option<snapshots::Slot<'_>>,
+    ) -> Result<(), String>
+    where
+        Self: 'static,
+    {
+        Self::prepare_partial(value, open_path, context)?;
+        if let Some(slot) = slot {
+            slot.refresh(value);
+        }
         Ok(())
     }
 
@@ -79,6 +99,22 @@ pub trait PartialModel: Sized {
     type Field: DeserializeOwned + Serialize + std::fmt::Debug + Default + From<Self::Partial>;
 
     fn into_partial(self) -> Self::Partial;
+
+    #[doc(hidden)]
+    fn slot(partial: &mut Self::Partial) -> Option<snapshots::Slot<'_>>
+    where
+        Self: 'static,
+    {
+        Some(snapshots::Slot::new::<Self>(partial))
+    }
+
+    #[doc(hidden)]
+    fn child_slot<'a>(_partial: &'a mut Self::Partial, _key: &str) -> Option<snapshots::Slot<'a>>
+    where
+        Self: 'static,
+    {
+        None
+    }
 
     #[doc(hidden)]
     fn into_field(self) -> Self::Field {

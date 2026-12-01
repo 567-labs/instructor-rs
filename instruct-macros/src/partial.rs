@@ -28,6 +28,15 @@ pub fn derive(mut input: DeriveInput) -> syn::Result<TokenStream> {
     let turbofish = type_generics.as_turbofish();
     let mut replace_self = ReplaceSelf(parse_quote!(#name #type_generics));
     replace_self.visit_derive_input_mut(&mut input);
+    let child_slot = by_variant(&input.data, |_, fields| {
+        let arms = fields.iter().enumerate().map(|(i, field)| {
+            let name = crate::helpers::label(field, i);
+            let ty = &field.ty;
+            let var = binding(i);
+            quote!(#name => #types::snapshots::Slot::field::<#ty>(#var))
+        });
+        Ok(quote!(match key { #(#arms,)* _ => ::std::option::Option::None }))
+    })?;
     input.ident = snapshot.clone();
 
     // Default functions return a value of the *full* type. Project it
@@ -107,12 +116,22 @@ pub fn derive(mut input: DeriveInput) -> syn::Result<TokenStream> {
         #[serde(crate = #serde_path, bound = "")]
         #input
         #defaults_impl
+        impl #impl_generics #snapshot #type_generics #predicates {
+            fn __instructor_child_slot<'__slot>(&'__slot mut self, key: &str)
+                -> ::std::option::Option<#types::snapshots::Slot<'__slot>> where Self: 'static {
+                #child_slot
+            }
+        }
         impl #impl_generics ::core::fmt::Debug for #snapshot #type_generics #predicates {
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                 #debug
             }
         }
         impl #impl_generics #types::PartialModel for #name #type_generics #predicates {
+            fn child_slot<'__slot>(partial: &'__slot mut #snapshot #type_generics, key: &str)
+                -> ::std::option::Option<#types::snapshots::Slot<'__slot>> where Self: 'static {
+                partial.__instructor_child_slot(key)
+            }
             type Partial = #snapshot #type_generics;
             type Field = ::std::option::Option<#snapshot #type_generics>;
             fn into_partial(self) -> #snapshot #type_generics { #conversion }
