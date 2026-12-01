@@ -87,39 +87,77 @@ fn expected_ticket() -> Ticket {
     }
 }
 
-fn jev_request(model: &str) -> Value {
+fn jev_questions() -> Value {
     json!({
-        "model": model, "state": context(), "questions": {
-            "team": {
-                "type": "choice", "instructions": "Which team handles ticket?",
-                "criteria": {
-                    "support": {"meaning":{"rule":"Account access"}, "examples":["Locked out","3"]},
-                    "billing": "Subscription charges", "other": null
-                }
+        "team": {
+            "type": "choice", "instructions": "Which team handles ticket?",
+            "criteria": {
+                "support": {"meaning":{"rule":"Account access"}, "examples":["Locked out","3"]},
+                "billing": "Subscription charges", "other": null
+            }
+        },
+        "refund": {
+            "type": "noul",
+            "instructions": {
+                "question": "Does the ticket require a refund?",
+                "rules": ["TICKET", {"fixed": [2, true, null]}]
             },
-            "refund": {
-                "type": "noul",
-                "instructions": {
-                    "question": "Does the ticket require a refund?",
-                    "rules": ["TICKET", {"fixed": [2, true, null]}]
-                },
-                "criteria": {
-                    "true": {"meaning":"Charge dispute", "examples":["Duplicate charge"]},
-                    "false": {"meaning":["Product question"], "examples":["How do I sign in?"]}
-                }
-            },
-            "urgency": {
-                "type": "score", "instructions": "How urgent?", "criteria": [
-                    {"meaning":"Routine", "examples":["Where are my invoices?"]},
-                    "Disputed",
-                    {"meaning":{"meaning":"Blocking"}, "examples":["No access", "Repeated lockout"]}
+            "criteria": {
+                "true": {"meaning":"Charge dispute", "examples":["Duplicate charge"]},
+                "false": {"meaning":["Product question"], "examples":["How do I sign in?"]}
+            }
+        },
+        "urgency": {
+            "type": "score", "instructions": "How urgent?", "criteria": [
+                {"meaning":"Routine", "examples":["Where are my invoices?"]},
+                "Disputed",
+                {"meaning":{"meaning":"Blocking"}, "examples":["No access", "Repeated lockout"]}
+            ]
+        },
+        "channel": {
+            "type":"choice", "instructions":"Which channel?",
+            "criteria":{"email":"Email message", "chat":null}
+        }
+    })
+}
+
+fn jev_request(model: &str) -> Value {
+    json!({"model": model, "state": context(), "questions": jev_questions()})
+}
+
+fn openai_request(input: Value) -> Value {
+    let questions = jev_questions();
+    let team = &questions["team"];
+    let refund = &questions["refund"];
+    let urgency = &questions["urgency"];
+    let predicate = format!(
+        "{}\nCriteria: {}",
+        refund["instructions"], refund["criteria"]
+    );
+    json!({
+        "model": "gpt-6-luna", "input": input, "questions": [
+            {
+                "name": "team", "type": "choice", "instructions": team["instructions"],
+                "choices": [
+                    {"value": "support", "description": team["criteria"]["support"].to_string()},
+                    {"value": "billing", "description": "Subscription charges"},
+                    {"value": "other"}
                 ]
             },
-            "channel": {
-                "type":"choice", "instructions":"Which channel?",
-                "criteria":{"email":"Email message", "chat":null}
+            {"name": "refund", "type": "predicate", "instructions": predicate},
+            {
+                "name": "urgency", "type": "score", "instructions": urgency["instructions"],
+                "levels": [
+                    {"label": "0", "description": urgency["criteria"][0].to_string()},
+                    {"label": "1", "description": "Disputed"},
+                    {"label": "2", "description": urgency["criteria"][2].to_string()}
+                ]
+            },
+            {
+                "name": "channel", "type": "choice", "instructions": "Which channel?",
+                "choices": [{"value": "email", "description": "Email message"}, {"value": "chat"}]
             }
-        }
+        ]
     })
 }
 
@@ -153,10 +191,6 @@ fn prepared(route: &str) -> PreparedDecision<Ticket> {
     PreparedDecision::new(route, context()).unwrap()
 }
 
-fn parse_json_string(value: &Value) -> Value {
-    serde_json::from_str(value.as_str().unwrap()).unwrap()
-}
-
 fn native_items() -> Value {
     json!([{"role":"user", "content":[
         {"type":"input_json", "data":{"invoice":101}},
@@ -180,58 +214,9 @@ fn jev_schema_and_raw_response_are_provider_independent() {
 #[test]
 fn openai_translates_and_preserves_order_and_structured_metadata() {
     let prepared = prepared(OPENAI);
-    let body = prepared.body();
-    let common = &jev_request("model")["questions"];
-    assert_eq!(body["model"], "gpt-6-luna");
-    assert_eq!(parse_json_string(&body["input"]), context());
-    assert!(body.get("state").is_none());
-    let questions = body["questions"].as_array().unwrap();
-    assert_eq!(questions.len(), 4);
-    assert_eq!(questions[0]["type"], "choice");
-    assert_eq!(questions[0]["name"], "team");
-    assert_eq!(questions[0]["instructions"], common["team"]["instructions"]);
-    let choices = &questions[0]["choices"];
-    assert_eq!(choices[0]["value"], "support");
     assert_eq!(
-        parse_json_string(&choices[0]["description"]),
-        common["team"]["criteria"]["support"]
-    );
-    assert_eq!(
-        choices[1],
-        json!({"value":"billing", "description":"Subscription charges"})
-    );
-    assert_eq!(choices[2], json!({"value":"other"}));
-
-    assert_eq!(questions[1]["name"], "refund");
-    assert_eq!(questions[1]["type"], "predicate");
-    assert!(questions[1].get("criteria").is_none());
-    let (instructions, criteria) = questions[1]["instructions"]
-        .as_str()
-        .unwrap()
-        .split_once("\nCriteria: ")
-        .unwrap();
-    assert_eq!(
-        serde_json::from_str::<Value>(instructions).unwrap(),
-        common["refund"]["instructions"]
-    );
-    assert_eq!(
-        serde_json::from_str::<Value>(criteria).unwrap(),
-        common["refund"]["criteria"]
-    );
-
-    assert_eq!(questions[2]["type"], "score");
-    assert_eq!(questions[2]["name"], "urgency");
-    let levels = &questions[2]["levels"];
-    assert_eq!(levels[0]["label"], "0");
-    assert_eq!(
-        parse_json_string(&levels[0]["description"]),
-        common["urgency"]["criteria"][0]
-    );
-    assert_eq!(levels[1], json!({"label":"1", "description":"Disputed"}));
-    assert_eq!(levels[2]["label"], "2");
-    assert_eq!(
-        parse_json_string(&levels[2]["description"]),
-        common["urgency"]["criteria"][2]
+        prepared.body(),
+        &openai_request(context().to_string().into())
     );
     assert_eq!(
         prepared.parse(&openai_response()).unwrap(),
@@ -322,8 +307,9 @@ fn malformed_and_misordered_answers_fail_in_both_dialects() {
     assert!(jev.parse(&openai_response()).is_err());
     assert!(openai.parse(&jev_response()).is_err());
     let mut raw = openai_response();
-    raw["answers"].as_array_mut().unwrap().swap(0, 3);
-    assert!(openai.parse(&raw).is_err());
+    raw["answers"][0]["name"] = "channel".into();
+    raw["answers"][3]["name"] = "team".into();
+    assert!(matches!(openai.parse(&raw), Err(DecisionError::Answer(_))));
     raw = openai_response();
     raw["answers"].as_array_mut().unwrap().push(Value::Null);
     assert!(openai.parse(&raw).is_err());
@@ -478,12 +464,12 @@ fn invalid_question_specs_fail_before_transport() {
 
 fn fixture(route: &str) -> (DecisionRequest, Value, Value) {
     if route == OPENAI {
-        let request = DecisionRequest::input(native_items()).with_context(context());
-        let body = PreparedDecision::<Ticket>::new(route, request.clone())
-            .unwrap()
-            .body()
-            .clone();
-        (request, body, openai_response())
+        let input = native_items();
+        (
+            DecisionRequest::input(input.clone()).with_context(context()),
+            openai_request(input),
+            openai_response(),
+        )
     } else {
         (
             context().into(),

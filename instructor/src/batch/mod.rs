@@ -96,12 +96,7 @@ pub struct Batch<T> {
 impl Client {
     /// Use Responses on OpenAI, Chat Completions on Mistral, and a named tool on Anthropic.
     pub fn batch<T: ResponseModel>(&self) -> Result<Batch<T>, Error> {
-        let mode = if self.config.provider() == Provider::Anthropic {
-            Mode::Tools
-        } else {
-            Mode::JsonSchema
-        };
-        self.batch_with_mode(mode)
+        self.batch_with_mode(self.config.provider().default_mode())
     }
 
     pub fn batch_with_mode<T: ResponseModel>(&self, mode: Mode) -> Result<Batch<T>, Error> {

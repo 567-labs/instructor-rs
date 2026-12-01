@@ -74,7 +74,7 @@ fn schema_contains_serde_wire_names_descriptions_and_required_fields() {
         "Age in completed years."
     );
     assert_eq!(schema["properties"]["age"]["type"], "integer");
-    assert_eq!(schema["required"].as_array().unwrap().len(), 2);
+    assert_eq!(schema["required"], json!(["firstName", "age"]));
     let report = Report::json_schema();
     assert_eq!(report["additionalProperties"], false);
     assert!(report["properties"]["people"].is_object());
@@ -128,24 +128,21 @@ fn tagged_enum_and_generic_models_validate_nested_records() {
     model
         .validate_with_context(&json!({"uppercase":true}))
         .unwrap();
-    if let Event::RecordCreated { record } = &mut model.value {
-        assert_eq!(record.first_name, "ADA");
-        record.age = 200;
-    } else {
+    let Event::RecordCreated { record } = &mut model.value else {
         panic!("expected record");
-    }
+    };
+    assert_eq!(record.first_name, "ADA");
+    record.age = 200;
     assert!(model.validate().unwrap_err().contains("invalid age"));
     let snapshot: EnvelopePartial<Event<child::Person>> = model.into_partial();
-    match snapshot.value.unwrap() {
-        EventPartial::RecordCreated { record } => {
-            let person: child::PersonPartial = record.unwrap();
-            assert_eq!(person.first_name.as_deref(), Some("ADA"));
-        }
-        _ => panic!("expected record"),
-    }
+    let EventPartial::RecordCreated { record } = snapshot.value.unwrap() else {
+        panic!("expected record");
+    };
+    let person: child::PersonPartial = record.unwrap();
+    assert_eq!(person.first_name.as_deref(), Some("ADA"));
     let schema = Model::json_schema();
-    assert!(schema.to_string().contains("record_created"));
-    assert!(schema["properties"]["value"]["oneOf"].is_array());
+    let fields = &schema["properties"]["value"]["oneOf"][0]["properties"];
+    assert_eq!(fields["kind"]["const"], "record_created");
 }
 
 #[test]
@@ -239,8 +236,19 @@ fn recursive_models_generate_finite_schema_and_typed_snapshots() {
     // The legacy metadata tree has no reference node, but inspecting it
     // must still terminate for a recursive model.
     let _ = Node::get_info();
+    fn reference(node: &Value) -> Option<&str> {
+        node["$ref"].as_str().or_else(|| match node {
+            Value::Object(fields) => fields.values().find_map(reference),
+            Value::Array(items) => items.iter().find_map(reference),
+            _ => None,
+        })
+    }
+
     let schema = Node::json_schema();
-    assert!(schema.to_string().contains("$ref"));
+    let path = reference(&schema["properties"]["next"]).unwrap();
+    let node = schema.pointer(path.strip_prefix('#').unwrap()).unwrap();
+    assert_eq!(node["properties"]["value"]["type"], "string");
+    assert!(node["properties"]["next"].is_object());
     let snapshot: NodePartial = serde_json::from_value(json!({"next":{"value":"leaf"}})).unwrap();
     assert!(snapshot.value.is_none());
     assert_eq!(snapshot.next.unwrap().value.as_deref(), Some("leaf"));

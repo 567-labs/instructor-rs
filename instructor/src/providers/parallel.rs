@@ -1,7 +1,7 @@
 use super::{
     response::{
-        arguments, candidate, check_error, check_finish, check_interaction_status, check_refusal,
-        entries,
+        arguments, chat_message, check_error, check_finish, check_interaction_status,
+        check_refusal, entries,
     },
     Mode, Provider, ProviderConfig, WireRequest,
 };
@@ -102,14 +102,7 @@ impl ProviderConfig {
                 }
             }
             _ => {
-                let choice = if self.provider == Provider::Cohere {
-                    raw
-                } else {
-                    candidate(raw, "choices")?
-                };
-                check_finish(&choice["finish_reason"])?;
-                let message = &choice["message"];
-                check_refusal(message)?;
+                let message = chat_message(self.provider, raw)?;
                 for call in entries(&message["tool_calls"]) {
                     add(&call["function"]["name"], &call["function"]["arguments"])?;
                 }

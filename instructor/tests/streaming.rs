@@ -251,32 +251,44 @@ fn items_are_yielded_before_truncation_or_validation_error() {
     }
 }
 
-#[test]
-fn synchronous_reader_is_lazy_and_releases_source() {
-    struct Dropped<'a>(&'a Cell<bool>);
-    impl Drop for Dropped<'_> {
-        fn drop(&mut self) {
-            self.0.set(true)
-        }
+struct UnreadTail<'a>(&'a Cell<bool>);
+
+impl Iterator for UnreadTail<'_> {
+    type Item = Result<&'static str, Error>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        panic!("read ahead")
     }
-    for invalid in [false, true] {
-        let released = Cell::new(false);
-        let guard = Dropped(&released);
-        let tail = std::iter::from_fn(move || {
-            let _ = &guard;
-            panic!("read ahead");
-        });
-        let first = if invalid {
-            r#"[{"value":0}"#
-        } else {
-            r#"[{"value":1}"#
-        };
-        let source = std::iter::once(Ok(first)).chain(tail);
-        let mut items = iterable::<Count>(source);
-        assert_eq!(items.next().unwrap().is_err(), invalid);
-        assert_eq!(released.get(), invalid);
-        drop(items);
-        assert!(released.get());
+}
+
+impl Drop for UnreadTail<'_> {
+    fn drop(&mut self) {
+        self.0.set(true);
+    }
+}
+
+#[tokio::test]
+async fn iterable_releases_source_on_drop_or_validation_error() {
+    for asynchronous in [false, true] {
+        for (invalid, first) in [(false, r#"[{"value":1}"#), (true, r#"[{"value":0}"#)] {
+            let released = Cell::new(false);
+            let source = std::iter::once(Ok(first)).chain(UnreadTail(&released));
+            let mut items = if asynchronous {
+                iterable_async::<Count>(stream::iter(source)).boxed_local()
+            } else {
+                stream::iter(iterable::<Count>(source)).boxed_local()
+            };
+
+            let first = items.next().await.unwrap();
+            if invalid {
+                assert!(matches!(first, Err(Error::Validation(_))));
+            } else {
+                assert_eq!(first.unwrap().value, 1);
+            }
+            assert_eq!(released.get(), invalid);
+            drop(items);
+            assert!(released.get());
+        }
     }
 }
 
@@ -317,33 +329,13 @@ async fn context_applies_only_to_complete_values_and_each_item() {
 }
 
 #[tokio::test]
-async fn async_drop_and_transport_error_release_source() {
-    struct Guard<'a>(&'a Cell<bool>);
-    impl Drop for Guard<'_> {
-        fn drop(&mut self) {
-            self.0.set(true)
-        }
-    }
+async fn transport_error_releases_partial_source() {
     let closed = Cell::new(false);
-    let guard = Guard(&closed);
-    let source = async_stream::stream! {
-        let _guard = guard;
-        yield Ok(r#"[{"text":"first"}"#);
-        panic!("unexpected second poll");
-    };
-    let mut items = iterable_async::<Name>(source).boxed_local();
-    assert!(items.next().await.unwrap().is_ok());
-    drop(items);
-    assert!(closed.get());
-
-    closed.set(false);
-    let guard = Guard(&closed);
-    let source = async_stream::stream! {
-        let _guard = guard;
+    let chunks = async_stream::stream! {
         yield Ok("{");
         yield Err(Error::Provider("gone".into()));
-        panic!("unexpected poll after error");
     };
+    let source = chunks.chain(stream::iter(UnreadTail(&closed)));
     let mut values = partial_async::<Name>(source).boxed_local();
     assert!(matches!(
         values.next().await,

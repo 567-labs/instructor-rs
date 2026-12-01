@@ -20,34 +20,29 @@ impl Provider {
             {
                 responses_output(raw, name)
             }
-            Provider::OpenAI | Provider::OpenRouter | Provider::Mistral => {
-                let choice = candidate(raw, "choices")?;
-                check_finish(&choice["finish_reason"])?;
-                chat_output(&choice["message"], mode, name)
-            }
-            Provider::Cohere => {
-                check_finish(&raw["finish_reason"])?;
-                chat_output(&raw["message"], mode, name)
+            Provider::OpenAI | Provider::OpenRouter | Provider::Mistral | Provider::Cohere => {
+                let message = chat_message(self, raw)?;
+                if !mode.is_tool() {
+                    return text_content(&message["content"]);
+                }
+                let calls = entries(&message["tool_calls"]).map(|call| &call["function"]);
+                single_call(calls, name, "arguments")
             }
             Provider::Anthropic => {
                 check_finish(&raw["stop_reason"])?;
                 if !mode.is_tool() {
                     return text_content(&raw["content"]);
                 }
-                let mut calls = entries(&raw["content"]).filter(|b| b["type"] == "tool_use");
-                let call = single_call(&mut calls)?;
-                check_name(&call["name"], name)?;
-                arguments(&call["input"])
+                let calls = entries(&raw["content"]).filter(|b| b["type"] == "tool_use");
+                single_call(calls, name, "input")
             }
             Provider::Google
                 if raw.get("candidates").is_none() && raw.get("promptFeedback").is_none() =>
             {
                 check_interaction_status(raw, mode.is_tool())?;
                 if mode.is_tool() {
-                    let mut calls = entries(&raw["steps"]).filter(|s| s["type"] == "function_call");
-                    let call = single_call(&mut calls)?;
-                    check_name(&call["name"], name)?;
-                    arguments(&call["arguments"])
+                    let calls = entries(&raw["steps"]).filter(|s| s["type"] == "function_call");
+                    single_call(calls, name, "arguments")
                 } else {
                     let step = entries(&raw["steps"])
                         .filter(|s| s["type"] == "model_output")
@@ -65,18 +60,16 @@ impl Provider {
                 if !mode.is_tool() {
                     return text_content(parts);
                 }
-                let mut calls = entries(parts)
+                let calls = entries(parts)
                     .filter(|p| p["thought"] != true)
                     .filter_map(|p| p.get("functionCall"));
-                let call = single_call(&mut calls)?;
-                check_name(&call["name"], name)?;
-                arguments(&call["args"])
+                single_call(calls, name, "args")
             }
         }
     }
 }
 
-pub(super) fn check_error(raw: &Value) -> Result<(), Error> {
+pub(crate) fn check_error(raw: &Value) -> Result<(), Error> {
     if !raw["error"].is_null() {
         return Err(Error::Provider(raw["error"].to_string()));
     }
@@ -161,14 +154,19 @@ pub(super) fn candidate<'a>(raw: &'a Value, key: &str) -> Result<&'a Value, Erro
     }
 }
 
-fn single_call<'a>(calls: &mut impl Iterator<Item = &'a Value>) -> Result<&'a Value, Error> {
+fn single_call<'a>(
+    mut calls: impl Iterator<Item = &'a Value>,
+    name: &str,
+    argument_key: &str,
+) -> Result<Cow<'a, str>, Error> {
     let call = calls
         .next()
         .ok_or_else(|| Error::Parse("Missing expected tool call".into()))?;
     if calls.next().is_some() {
         return Err(Error::Parse("Expected exactly one tool call".into()));
     }
-    Ok(call)
+    check_name(&call["name"], name)?;
+    arguments(&call[argument_key])
 }
 
 pub(super) fn check_name(candidate: &Value, expected: &str) -> Result<(), Error> {
@@ -215,15 +213,16 @@ fn text_content(parts: &Value) -> Result<Cow<'_, str>, Error> {
     Ok(result)
 }
 
-fn chat_output<'a>(message: &'a Value, mode: Mode, name: &str) -> Result<Cow<'a, str>, Error> {
+pub(super) fn chat_message(provider: Provider, raw: &Value) -> Result<&Value, Error> {
+    let choice = if provider == Provider::Cohere {
+        raw
+    } else {
+        candidate(raw, "choices")?
+    };
+    check_finish(&choice["finish_reason"])?;
+    let message = &choice["message"];
     check_refusal(message)?;
-    if !mode.is_tool() {
-        return text_content(&message["content"]);
-    }
-    let call = single_call(&mut entries(&message["tool_calls"]))?;
-    let function = &call["function"];
-    check_name(&function["name"], name)?;
-    arguments(&function["arguments"])
+    Ok(message)
 }
 
 pub(super) fn check_responses_status(raw: &Value) -> Result<(), Error> {
