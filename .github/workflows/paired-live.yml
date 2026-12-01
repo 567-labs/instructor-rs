@@ -55,7 +55,7 @@ concurrency:
 
 env:
   RUST_REVISION: ${{ inputs.rust_revision || github.event.pull_request.head.sha || github.sha }}
-  PYTHON_REVISION: 0ab894f0661a6968b17e67cf5b7657f1fcb3b9f7
+  PYTHON_REVISION: 06b577966efe31bc4943dabf9234010aa8e06721
 
 jobs:
   prepare:
