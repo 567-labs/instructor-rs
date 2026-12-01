@@ -1,7 +1,7 @@
 use super::questions::Spec;
 use super::{
-    Answers, DecisionError, DecisionModel, DecisionRequest, Instructions, Noul, Provider, Route,
-    Value,
+    Answers, DecisionError, DecisionModel, DecisionRequest, Input, Instructions, Noul, Provider,
+    Route, Value,
 };
 use serde_json::{json, Map};
 use std::{collections::HashSet, marker::PhantomData};
@@ -308,8 +308,8 @@ pub struct PreparedDecision<T> {
     body: Value,
     provider: Provider,
     fields: Vec<(String, Expected)>,
-    // Jev's context is already present under body["state"].
-    openai_context: Option<Value>,
+    // Context may already be present under body["state"].
+    validation_context: Option<Value>,
     strict: bool,
     result: PhantomData<fn() -> T>,
 }
@@ -348,22 +348,34 @@ impl<T: DecisionModel> PreparedDecision<T> {
                 }
             }
         }
-        if let Some(input) = &request.input {
-            if !openai {
-                return Err(DecisionError::Request(
-                    "native input requires OpenAI, use context for Jev".into(),
-                ));
+        let input = match request.input {
+            Some(Input::OpenAi(value)) if openai => {
+                if !value.is_string()
+                    && !value
+                        .as_array()
+                        .is_some_and(|a| a.iter().all(Value::is_object))
+                {
+                    return Err(DecisionError::Request(
+                        "input must be text or an array of native input objects".into(),
+                    ));
+                }
+                Some(value)
             }
-            if !input.is_string()
-                && !input
-                    .as_array()
-                    .is_some_and(|a| a.iter().all(Value::is_object))
-            {
-                return Err(DecisionError::Request(
-                    "input must be text or an array of native input objects".into(),
-                ));
+            Some(Input::Jev(value)) if !openai => {
+                if !matches!(value, Value::String(_) | Value::Array(_) | Value::Object(_)) {
+                    return Err(DecisionError::Request(
+                        "Jev state must be text, an array or an object".into(),
+                    ));
+                }
+                Some(value)
             }
-        }
+            None => None,
+            _ => {
+                return Err(DecisionError::Request(
+                    "use input for OpenAI or state for Jev".into(),
+                ))
+            }
+        };
 
         let questions = T::questions();
         if questions.is_empty() {
@@ -409,22 +421,38 @@ impl<T: DecisionModel> PreparedDecision<T> {
 
         let mut body = Value::Object(request.openai_options);
         body["model"] = route.model.clone().into();
-        let openai_context = if openai {
-            body["input"] = request
-                .input
-                .unwrap_or_else(|| Value::String(request.context.to_string()));
+        for (reference, image) in request.images {
+            if openai {
+                return Err(DecisionError::Request("use input_image for OpenAI".into()));
+            }
+            if reference.trim().is_empty() {
+                return Err(DecisionError::Request(
+                    "Jev image reference is empty".into(),
+                ));
+            }
+            body["assets"][reference] = image.into_jev_asset().ok_or_else(|| {
+                DecisionError::Request("Jev images require PNG or JPEG bytes".into())
+            })?;
+        }
+        let validation_context = if openai {
+            body["input"] = input.unwrap_or_else(|| Value::String(request.context.to_string()));
             body["questions"] = Value::Array(ordered);
             Some(request.context)
         } else {
-            body["state"] = request.context;
             body["questions"] = Value::Object(named);
-            None
+            if let Some(state) = input {
+                body["state"] = state;
+                Some(request.context)
+            } else {
+                body["state"] = request.context;
+                None
+            }
         };
         Ok(Self {
             body,
             provider: route.provider,
             fields,
-            openai_context,
+            validation_context,
             strict: request.strict,
             result: PhantomData,
         })
@@ -433,6 +461,18 @@ impl<T: DecisionModel> PreparedDecision<T> {
     /// The complete JSON body used by the built-in clients.
     pub fn body(&self) -> &Value {
         &self.body
+    }
+
+    /// Provider feature headers to include with the body in a custom transport.
+    pub fn headers(&self) -> reqwest::header::HeaderMap {
+        let mut headers = reqwest::header::HeaderMap::new();
+        if self.provider == Provider::TypeSafe && self.body.get("assets").is_some() {
+            headers.insert(
+                "typesafe-danger-zone-images",
+                reqwest::header::HeaderValue::from_static("true"),
+            );
+        }
+        headers
     }
 
     /// Validate answers against the exact questions sent, then run model
@@ -472,7 +512,10 @@ impl<T: DecisionModel> PreparedDecision<T> {
             values.insert(name.clone(), value);
         }
         let mut result = T::from_answers(Answers(values))?;
-        let context = self.openai_context.as_ref().unwrap_or(&self.body["state"]);
+        let context = self
+            .validation_context
+            .as_ref()
+            .unwrap_or(&self.body["state"]);
         result
             .validate_decision(context, self.strict)
             .map_err(DecisionError::Validation)?;

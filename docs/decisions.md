@@ -101,9 +101,29 @@ Use `.example(value)` on a choice or level, `.example(value, bool)` on a predica
 
 With three levels, a score spans 0–2. Applying `.scale(0.0, 10.0)` maps a raw 1.4 to 7.0. Bounds must be finite and increasing. Scaling applies before application validation.
 
+## Send a message or an image to Jev
+
+Pass `DecisionRequest::state("My card was charged twice.")` for plain text. A JSON array can carry a conversation, and an object can give names to several pieces of evidence. Use `.with_context(...)` for values your templates or validators need. For the ticket model above, this request shares an invoice scan with all three questions.
+
+```rust
+use instructor_ai::{decisions::DecisionRequest, Media};
+use serde_json::json;
+
+fn invoice_ticket(png: &[u8]) -> DecisionRequest {
+    DecisionRequest::state(json!({
+        "message": "Please refund the duplicate charge.",
+        "invoice": "invoice-scan"
+    }))
+    .image("invoice-scan", Media::bytes("image/png", png))
+    .with_context(json!({"item": {"kind": "ticket"}}))
+}
+```
+
+Pass `invoice_ticket(&png)` to `client.create::<Ticket>(...)` on direct Jev or OpenRouter. Supply PNG or JPEG bytes and use each image's reference in your state, instructions or criteria. Jev image input is experimental. The client sends images as base64 in the JSON body and enables direct Jev's image header. With a custom transport, use the prepared request's `.headers()` alongside `.body()`. [TypeSafe image formats and limits](https://docs.typesafe.ai/images) · [OpenRouter image support](https://openrouter.ai/docs/client-sdks/python/docs/guides/community/multimodal-decisions)
+
 ## Use native OpenAI input
 
-Jev sends the entire context object as provider state. OpenAI sends the context as JSON text when it is the only argument. To send text or native content parts, use `DecisionRequest::input`. The following continues the ticket example.
+OpenAI sends the context as JSON text when it is the only argument. To send text or native content parts, use `DecisionRequest::input`. The following continues the ticket example.
 
 ```rust
 use instructor_ai::decisions::DecisionRequest;

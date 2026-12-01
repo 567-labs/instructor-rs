@@ -173,12 +173,19 @@ pub enum PromptCacheMode {
     Explicit,
 }
 
-/// Context drives instruction templates and model validation. Jev receives
-/// it as state. OpenAI uses its JSON text unless native input is supplied.
+#[derive(Debug, Clone)]
+enum Input {
+    OpenAi(Value),
+    Jev(Value),
+}
+
+/// Context drives instruction templates and validation. With only context,
+/// Jev receives the object as state and OpenAI receives it as JSON text.
 #[derive(Debug, Clone)]
 pub struct DecisionRequest {
     context: Value,
-    input: Option<Value>,
+    input: Option<Input>,
+    images: std::collections::BTreeMap<String, crate::Media>,
     question_parts: std::collections::BTreeMap<String, Vec<Value>>,
     strict: bool,
     openai_options: serde_json::Map<String, Value>,
@@ -189,6 +196,7 @@ impl DecisionRequest {
         Self {
             context,
             input: None,
+            images: Default::default(),
             question_parts: Default::default(),
             strict: true,
             openai_options: Default::default(),
@@ -198,9 +206,25 @@ impl DecisionRequest {
     /// OpenAI text or a JSON array of native input items.
     pub fn input(input: impl Into<Value>) -> Self {
         Self {
-            input: Some(input.into()),
+            input: Some(Input::OpenAi(input.into())),
             ..Self::context(serde_json::json!({}))
         }
+    }
+
+    /// Send a string, array or object as the shared Jev state.
+    /// Use with_context to supply values for templates and validation.
+    pub fn state(state: impl Into<Value>) -> Self {
+        Self {
+            input: Some(Input::Jev(state.into())),
+            ..Self::context(serde_json::json!({}))
+        }
+    }
+
+    /// Attach a PNG or JPEG to the Jev request. Include the reference
+    /// in the state, instructions or criteria. Supply bytes via Media::bytes.
+    pub fn image(mut self, reference: impl Into<String>, image: crate::Media) -> Self {
+        self.images.insert(reference.into(), image);
+        self
     }
 
     /// Append literal OpenAI content parts to a named question after rendering

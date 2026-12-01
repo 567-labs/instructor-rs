@@ -33,6 +33,22 @@ impl Media {
         }
     }
 
+    pub(crate) fn into_jev_asset(self) -> Option<Value> {
+        let format = match self.mime.as_str() {
+            "image/jpeg" => "jpg",
+            "image/png" => "png",
+            _ => return None,
+        };
+        match self.source {
+            Source::Base64(data) if !data.is_empty() => {
+                let mut asset = json!({"type":"image", "format":format});
+                asset["data_base64"] = data.into();
+                Some(asset)
+            }
+            _ => None,
+        }
+    }
+
     fn url_or_data_uri(&self) -> String {
         match &self.source {
             Source::Base64(data) => format!("data:{};base64,{data}", self.mime),

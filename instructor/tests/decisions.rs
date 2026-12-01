@@ -288,6 +288,23 @@ fn instructions_follow_annotation_field_doc_enum_doc_precedence() {
 }
 
 #[test]
+fn jev_state_overrides_keep_the_original_validation_context() {
+    let request = DecisionRequest::state("Receipt").with_context(context());
+    let prepared = PreparedDecision::<Ticket>::new(TYPESAFE, request.clone()).unwrap();
+    assert_eq!(prepared.body()["state"], "Receipt");
+    assert!(prepared.headers().is_empty());
+    let mut raw = jev_response();
+    raw["answers"]["channel"]["choice"] = "chat".into();
+    assert!(matches!(
+        prepared.parse(&raw),
+        Err(DecisionError::Validation(_))
+    ));
+    assert!(PreparedDecision::<Ticket>::new(OPENAI, request.clone()).is_err());
+    let image = instructor_ai::Media::url("image/png", "https://example.com/receipt.png");
+    assert!(PreparedDecision::<Ticket>::new(TYPESAFE, request.image("scan", image)).is_err());
+}
+
+#[test]
 fn native_input_and_validator_context_have_distinct_roles() {
     for input in [json!("Please review"), native_items()] {
         let request = DecisionRequest::input(input.clone()).with_context(context());
@@ -501,11 +518,18 @@ fn fixture(route: &str) -> (DecisionRequest, Value, Value) {
             openai_response(),
         )
     } else {
-        (
-            context().into(),
-            jev_request(route.split_once('/').unwrap().1),
-            jev_response(),
-        )
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        // 280 x 280 black PNG.
+        let png = "iVBORw0KGgoAAAANSUhEUgAAARgAAAEYAQAAAACv9dQhAAAAIElEQVR42u3BMQEAAADCoPVP7W8GoAAAAAAAAAAAAIA3J2AAAdzYCbkAAAAASUVORK5CYII=";
+        let image = instructor_ai::Media::bytes("image/png", STANDARD.decode(png).unwrap());
+        let state = json!(["Invoice", {"scan":"scan-id"}]);
+        let mut expected = jev_request(route.split_once('/').unwrap().1);
+        expected["state"] = state.clone();
+        expected["assets"] = json!({"scan-id":{"type":"image","format":"png","data_base64":png}});
+        let request = DecisionRequest::state(state)
+            .image("scan-id", image)
+            .with_context(context());
+        (request, expected, jev_response())
     }
 }
 
@@ -521,6 +545,14 @@ fn blocking_provider_http_contracts() {
         let mock = server
             .mock("POST", path)
             .match_header("authorization", "Bearer test-key")
+            .match_header(
+                "typesafe-danger-zone-images",
+                if route == TYPESAFE {
+                    Matcher::Exact("true".into())
+                } else {
+                    Matcher::Missing
+                },
+            )
             .match_body(Matcher::Json(body))
             .with_body(raw.to_string())
             .expect(2)
@@ -774,6 +806,14 @@ async fn async_provider_http_contracts() {
         let mock = server
             .mock("POST", path)
             .match_header("authorization", "Bearer api-key")
+            .match_header(
+                "typesafe-danger-zone-images",
+                if route == TYPESAFE {
+                    Matcher::Exact("true".into())
+                } else {
+                    Matcher::Missing
+                },
+            )
             .match_body(Matcher::Json(body))
             .with_body(raw.to_string())
             .expect(2)
