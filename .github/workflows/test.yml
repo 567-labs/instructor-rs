@@ -31,12 +31,10 @@ jobs:
       - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
       - name: Test workspace and doctests
         run: cargo test --workspace ${{ matrix.toolchain == 'stable' && '--all-features' || '' }}
-      - name: Test CI helpers
-        if: matrix.toolchain == 'stable'
-        run: python3 -m unittest discover -s scripts/tests
-      - name: Check documentation
+      - name: Check CI helpers and documentation
         if: matrix.toolchain == 'stable'
         run: |
           python3 -m venv "$RUNNER_TEMP/docs"
-          "$RUNNER_TEMP/docs/bin/python" -m pip install -r requirements.txt
+          "$RUNNER_TEMP/docs/bin/python" -m pip install -r requirements.txt -r scripts/requirements.txt
+          "$RUNNER_TEMP/docs/bin/python" -m unittest discover -s scripts/tests
           "$RUNNER_TEMP/docs/bin/mkdocs" build --strict --site-dir "$RUNNER_TEMP/site"

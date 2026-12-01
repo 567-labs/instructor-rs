@@ -161,6 +161,19 @@ class PythonResults:
             self.outcomes[report.nodeid] = report.outcome
 
 
+def select_decision_models(environment):
+    """Publish one model choice per route before starting either client."""
+    defaults = {"openai": "gpt-6-luna", "typesafe": "jev-latest", "openrouter": ROUTED_JEV}
+    for provider, route in DECISIONS.items():
+        variable = f"{provider.upper()}_DECISIONS_MODEL"
+        alias = f"INSTRUCTOR_LIVE_{route.upper()}_MODEL"
+        environment[variable] = (
+            environment.get(variable, "").strip()
+            or environment.get(alias, "").strip()
+            or defaults[provider]
+        )
+
+
 def run(provider, binary, reference, collect_only):
     key = key_name(provider)
     credential = os.environ.get(key)
@@ -180,13 +193,7 @@ def run(provider, binary, reference, collect_only):
             summarize(
                 "Google core contracts use the documented `google/gemini-3.8-flash` default.\n"
             )
-    for route in DECISIONS:
-        variable = f"{route.upper()}_DECISIONS_MODEL"
-        if not os.getenv(variable):
-            os.environ.pop(variable, None)
-    if provider == "openrouter":
-        legacy = os.getenv("INSTRUCTOR_LIVE_OPENROUTER_JEV_MODEL", "").strip()
-        os.environ.setdefault("OPENROUTER_DECISIONS_MODEL", legacy or ROUTED_JEV)
+    select_decision_models(os.environ)
 
     pairs = cases(provider)
     rust = rust_results(provider, binary, pairs, collect_only)

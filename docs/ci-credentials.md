@@ -18,6 +18,7 @@ git -C "$ref" fetch origin "$revision"
 git -C "$ref" checkout --detach "$revision"
 uv sync --project "$ref" --python 3.11 --no-python-downloads --frozen \
   --no-build --no-install-project --extra dev --extra google-genai --extra cohere --extra mistral
+uv pip install --python "$ref/.venv/bin/python" -r scripts/requirements.txt
 if [ ! -e Cargo.lock ]; then
   cp benchmarks/recorded/Cargo.lock Cargo.lock
 fi
@@ -40,8 +41,10 @@ The report identifies both commits and every selected test. It distinguishes thr
 | Reported measure | What it checks |
 | --- | --- |
 | Assertion pairs passed | The original Rust and Python tests both passed. For example, both returned the expected nested enum labels or classified the refund ticket correctly. |
-| Operations matched | The requests used the same model, user text, fixture answer, streaming setting and attempt count. The server separately validates each expected endpoint, the schema envelope on new Rust routes, enum labels, retry feedback and Decisions questions. |
+| Operations matched | The requests used the same model, user text, fixture answer, streaming setting and attempt count. The server separately validates each expected endpoint, the complete generation answer against the submitted schema, enum labels, retry feedback and Decisions questions. |
 | Request trace summaries identical | The reported fields also match on endpoint path and number of server-sent events. A summary contains no credentials. |
+
+Before sending a completion or splitting it into stream events, the server checks that each generation answer satisfies the request’s JSON Schema and that its fields appear in the root properties. For Python, this includes the schema in Cohere’s instruction and Gemini’s nullable fields. A passing fixture establishes compatibility for that answer. Coverage of other values and service-specific schema restrictions depends on the model and route.
 
 Forty pairs use different generation protocols. Rust calls Responses for the OpenAI structured, OpenRouter and Mistral cases, and Interactions for Gemini. Their Python counterparts use Chat Completions or generateContent. A `matched across protocols` result means the operations matched and the server accepted the provider-specific requests. For cases labeled `matched`, the trace summaries are identical. These summaries omit request headers and native schema definitions. For example, the Python Cohere handler requests JSON text using an instruction, while Rust uses a native tool on the same endpoint.
 
@@ -58,7 +61,7 @@ In the pinned Gemini case, `google-genai` 2.8.0 invokes the model validator on t
 
 The candidate Python test counts completion attempts using the `completion:kwargs` hook and rejects every validation of the first completion. Both clients then perform a reask with feedback. To compare a local candidate, point `--python-repo` to its clean checkout and set `--python-revision` to the full commit SHA. Use its locked dependencies and add `--strict --isolate-network` to repeat the second comparison on Linux.
 
-Run the transport and reporting checks from the Rust root with `python -m unittest discover -s scripts/tests`.
+Run the transport and reporting checks from the Rust root with `"$ref/.venv/bin/python" -m unittest discover -s scripts/tests`.
 
 ## Run the same contracts in both languages
 
@@ -86,7 +89,7 @@ Each Decisions route runs one async and one blocking ticket classification. Both
 | `openrouter_jev` | `openrouter_jev_blocking` | `typesafe/jev-1.14` | `OPENROUTER_DECISIONS_MODEL` |
 | `typesafe_jev` | `typesafe_jev_blocking` | `jev-latest` | `TYPESAFE_DECISIONS_MODEL` |
 
-Rust also accepts the older `INSTRUCTOR_LIVE_OPENAI_DECISIONS_MODEL`, `INSTRUCTOR_LIVE_OPENROUTER_JEV_MODEL` and `INSTRUCTOR_LIVE_TYPESAFE_JEV_MODEL` aliases. The override for both clients takes precedence.
+The paired runner and local Rust tests also accept the older `INSTRUCTOR_LIVE_OPENAI_DECISIONS_MODEL`, `INSTRUCTOR_LIVE_OPENROUTER_JEV_MODEL` and `INSTRUCTOR_LIVE_TYPESAFE_JEV_MODEL` aliases. Both clients use the first nonblank model from the override in the table, the older alias and the default, in that order.
 
 ### Read the Actions summary
 
@@ -172,5 +175,5 @@ With `--apply` alone the helper considers only the listed secrets already assign
 The tests use a mocked `gh api` transport and require only the Python standard library.
 
 ```sh
-python -m unittest discover -s scripts/tests
+uv run --no-project --with-requirements scripts/requirements.txt python -m unittest discover -s scripts/tests
 ```

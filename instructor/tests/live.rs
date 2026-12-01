@@ -33,11 +33,6 @@ fn generation_config(route: &str) -> Result<ProviderConfig, instructor_ai::Error
     }
 }
 
-fn route(provider: &str, variable: &str, default_model: &str) -> String {
-    let model = std::env::var(variable).unwrap_or_else(|_| default_model.to_owned());
-    format!("{provider}/{model}")
-}
-
 fn generation_route(
     provider: &str,
     default: &str,
@@ -255,13 +250,14 @@ impl DecisionRoute {
     }
 
     fn spec(&self) -> String {
-        let legacy = std::env::var(self.legacy_variable)
-            .ok()
-            .filter(|value| !value.trim().is_empty());
-        route(
+        let model = [self.variable, self.legacy_variable]
+            .into_iter()
+            .filter_map(|key| std::env::var(key).ok())
+            .find(|model| !model.trim().is_empty());
+        format!(
+            "{}/{}",
             self.provider,
-            self.variable,
-            legacy.as_deref().unwrap_or(self.default_model),
+            model.as_deref().unwrap_or(self.default_model).trim()
         )
     }
 }
