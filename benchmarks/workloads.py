@@ -95,7 +95,7 @@ def decision_cases():
             }
 
 
-def cases():
+def cases(*, smoke=False):
     yield {"name": "schema/batch", "op": "schema"}
     for n in [1, 16, 128]:
         yield {"name": f"parse/{n}", "op": "parse", "text": compact(batch(n))}
@@ -175,7 +175,7 @@ def cases():
             "model": model,
             "context": {"team": "billing"},
         }
-    for provider in ["openai", "openrouter", "mistral"]:
+    for provider in ["openai", "openrouter", "mistral"] if smoke else ["openai"]:
         for mode in ["text", "tool"]:
             for op in ["http", "http_stream"]:
                 yield {
@@ -185,7 +185,7 @@ def cases():
                     "responses": mode,
                     "model": "example/fixture"
                     if provider == "openrouter"
-                    else "fixture",
+                    else f"{provider}-fixture",
                 }
 
 
@@ -527,6 +527,16 @@ def stream_response(path, req):
     return ("".join(lines) + "data: [DONE]\n\n").encode()
 
 
+def record_schema(schema):
+    fields = schema.get("properties", {})
+    return (
+        schema.get("type") == "object"
+        and set(schema.get("required", ())) == set(fields) == {"id", "title"}
+        and fields["id"]["type"] == "integer"
+        and fields["title"]["type"] == "string"
+    )
+
+
 @contextmanager
 def fixture_server():
     bodies = {k: compact(v).encode() for k, v in responses().items()}
@@ -559,16 +569,29 @@ def fixture_server():
         def do_POST(self):
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             key = self.path.split("?")[0]
-            if key == "/v1/responses":
+            if key == "/v2/chat":
+                output = request.get("response_format", {})
+                if output.get("type") != "json_object" or not record_schema(
+                    output.get("json_schema", {})
+                ):
+                    return self.send_error(
+                        400, "Expected response_format.json_schema for Cohere v2"
+                    )
+                counts["cohere-json-schema"] += 1
+            elif key == "/v1/responses":
+                if request.get("store") is not False:
+                    return self.send_error(400, "Expected stateless request")
                 if not request.get("input") or "messages" in request:
                     return self.send_error(400, "Expected input")
-                if request.get("tools") and request.get("tool_choice") != "none":
-                    schema = request["tools"][0]["parameters"]
-                    key = "responses-tool"
-                else:
-                    schema = request["text"]["format"]["schema"]
-                    key = "responses-text"
-                if set(schema["properties"]) != {"id", "title"}:
+                text = request.get("text", {}).get("format", {}).get("schema", {})
+                tool = (request.get("tools") or [{}])[0].get("parameters", {})
+                if request["model"] == "openai-fixture" and not (tool and tool == text):
+                    return self.send_error(
+                        400, "Expected matching text and function schemas"
+                    )
+                use_tool = tool and request.get("tool_choice") != "none"
+                key = "responses-tool" if use_tool else "responses-text"
+                if not record_schema(tool if use_tool else text):
                     return self.send_error(400, "Expected record schema")
                 counts[key] += 1
             elif key == "/v1/interactions":

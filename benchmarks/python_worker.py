@@ -69,8 +69,11 @@ def http_operation(case, endpoint):
 
         if "responses" in case:
             tool_mode = Mode.RESPONSES_TOOLS
+            options["store"] = False
             if case["responses"] == "text":
                 options["tool_choice"] = "none"
+            elif provider == "openai":
+                options["parallel_tool_calls"] = False
         client = instructor.from_openai(
             OpenAI(api_key=key, base_url=endpoint + "/v1"), mode=tool_mode
         )
