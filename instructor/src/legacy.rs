@@ -1,11 +1,20 @@
-use crate::helpers;
 use instruct_macros_types::{InstructMacro, InstructMacroResult};
 use openai_api_rs::v1::{
     api::Client,
     chat_completion::{self, ChatCompletionRequest, FinishReason},
     error::APIError,
 };
-use serde::de::DeserializeOwned;
+use serde::{de::DeserializeOwned, Serialize};
+use serde_json::{json, Value};
+
+// SDK 4.x serializes enum choices under "enum_values". Use Instructor's
+// schema for the tool while retaining the SDK request options and transport.
+#[derive(Serialize)]
+struct ToolRequest {
+    #[serde(flatten)]
+    chat: ChatCompletionRequest,
+    tools: [Value; 1],
+}
 
 /// Compatibility wrapper around openai-api-rs 4.x.
 pub struct InstructorClient {
@@ -28,21 +37,29 @@ impl InstructorClient {
                 message: "Expected a struct response model".into(),
             });
         };
-        let name = info.name.clone();
-        let function = chat_completion::Function {
-            name: name.clone(),
-            description: Some(info.description.clone()),
-            parameters: helpers::get_response_model(info),
+        let name = info.name;
+        let mut chat = req.tool_choice(chat_completion::ToolChoiceType::Auto);
+        chat.tools = None;
+        let mut body = ToolRequest {
+            chat,
+            tools: [json!({
+                "type": "function",
+                "function": {
+                    "name": name,
+                    "description": info.description,
+                    "parameters": T::json_schema(),
+                }
+            })],
         };
-        let mut req = req
-            .tools(vec![chat_completion::Tool {
-                r#type: chat_completion::ToolType::Function,
-                function,
-            }])
-            .tool_choice(chat_completion::ToolChoiceType::Auto);
         let mut last_error = "No attempts requested".to_string();
         for _ in 0..max_retries {
-            let response = self.client.chat_completion(req.clone())?;
+            let response = self
+                .client
+                .post("/chat/completions", &body)?
+                .json::<chat_completion::ChatCompletionResponse>()
+                .map_err(|e| APIError {
+                    message: e.to_string(),
+                })?;
             let choice = response.choices.first().ok_or_else(|| APIError {
                 message: "No completion choices".into(),
             })?;
@@ -59,13 +76,15 @@ impl InstructorClient {
                 Ok(value) => return Ok(value),
                 Err(error) => last_error = error,
             }
-            req.messages.push(chat_completion::ChatCompletionMessage {
-                role: chat_completion::MessageRole::user,
-                content: chat_completion::Content::Text(format!(
-                    "Please correct the previous response: {last_error}"
-                )),
-                name: None,
-            });
+            body.chat
+                .messages
+                .push(chat_completion::ChatCompletionMessage {
+                    role: chat_completion::MessageRole::user,
+                    content: chat_completion::Content::Text(format!(
+                        "Please correct the previous response: {last_error}"
+                    )),
+                    name: None,
+                });
         }
         Err(APIError {
             message: format!("Unable to derive model: {last_error}"),
