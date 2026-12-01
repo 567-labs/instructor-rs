@@ -105,7 +105,7 @@ When a gateway requires `/chat/completions`, set `.with_chat_completions()` on i
 
 ## Anthropic
 
-Claude uses the Messages API version `2026-10-21` for generation, streaming, and batches. Set `max_tokens` for the generation limit. When porting a request, remove `temperature`, `top_p`, and `top_k`. For native histories, place documents in user turns and keep text citations in assistant turns. [Anthropic migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21)
+Claude uses the Messages API version `2026-10-21` for generation, streaming, and batches. Set `max_tokens` for the generation limit. With manual thinking enabled, the default allows the specified `budget_tokens` plus 1,024 tokens for the answer. When porting a request, remove `temperature`, `top_p`, and `top_k`. For native histories, place documents in user turns and keep text citations in assistant turns. [Anthropic migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21)
 
 Messages sent with `Message::system` become Anthropic's separate system prompt. For a Claude model that supports adaptive thinking, the `thinking` option in tool mode lets the model reason before calling the extraction function. The client selects automatic tool choice for thinking. Add `serde_json = "1"` to an external project's dependencies to construct options using `json!`.
 
@@ -124,7 +124,7 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-With thinking enabled or a model that requires automatic tool selection, Instructor asks Claude to return only the tool call. To let Claude include explanatory text alongside its call, supply `.option("tool_choice", json!({"type": "auto"}))` and read the text from `create_with_completion`. The typed result requires a matching call. For an incremental display, use `create_partial` to read its arguments as they arrive. [Claude tool selection](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) · [Typed snapshots](streaming.md)
+With thinking enabled or a model that requires automatic tool selection, Instructor asks Claude for a single tool call and disables parallel calls for that extraction. To let Claude include explanatory text alongside its call, supply `.option("tool_choice", json!({"type": "auto"}))` and read the text from `create_with_completion`. The typed result requires a matching call. For an incremental display, use `create_partial` to read its arguments as they arrive. [Claude tool selection](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) · [Typed snapshots](streaming.md)
 
 ### Reuse a prompt prefix
 
@@ -164,7 +164,7 @@ cargo run -p instructor-ai --example stream_partial -- google/gemini-4-hydrogen
 
 ## Cohere and Mistral
 
-- **Cohere** uses the v2 Chat API and a native required tool call in `Tools` mode. Select a model that supports `tool_choice`. [Cohere models](https://docs.cohere.com/v2/docs/models)
+- **Cohere** uses the v2 Chat API and a native required tool call in `Tools` mode. In `JsonSchema` mode or with `strict_tools` enabled, each object needs a named field. If every field is optional, Instructor requests one on the wire, preferring a nullable field. Use the default tool mode for open-ended maps. [Cohere models](https://docs.cohere.com/v2/docs/models) · [Schema constraints](https://docs.cohere.com/v2/docs/structured-outputs#schema-constraints)
 - **Mistral** uses stateless Responses for generation and streaming. Use a vision-capable model for images or PDFs. Its batch service accepts Chat Completions requests, which Instructor prepares when you call `batch`. [Mistral Responses](https://docs.mistral.ai/inference/conversations/responses) · [Mistral batch service](https://docs.mistral.ai/api/endpoint/batch)
 
 Provider-specific options use the field names of the native HTTP API. Each client manages model selection, messages, streaming, and schema placement. The shared message type carries text and user-supplied attachments. [Media input](media.md) · [Streaming](streaming.md) · [Validation and retries](concepts.md) · [Scope of the Python comparison](parity.md)

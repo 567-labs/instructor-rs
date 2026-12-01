@@ -93,7 +93,14 @@ async fn typed_union_preserves_call_order_and_repetitions_across_providers() {
                 tool["function"]["parameters"]["additionalProperties"] = false.into();
             }
         }
-        let endpoint = mock(&mut server, provider, Mode::Tools, false)
+        let mut endpoint = mock(&mut server, provider, Mode::Tools, false);
+        if provider == Provider::Anthropic {
+            endpoint = endpoint.match_request(|req| {
+                let body: Value = serde_json::from_slice(req.body().unwrap()).unwrap();
+                body["tool_choice"] == json!({"type":"auto"})
+            });
+        }
+        let endpoint = endpoint
             .match_body(Matcher::PartialJson(expected_body))
             .with_body(expected.to_string())
             .create_async()
