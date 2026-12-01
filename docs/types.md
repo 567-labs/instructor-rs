@@ -150,7 +150,7 @@ fn main() -> Result<(), Error> {
 
 ### Test increasingly complex response types
 
-Run the offline cases from the checkout to try scalars, flat records, enums, lists, nested records and the manifest across six providers. The second test checks that a rejected `lost` label triggers a correction to `in_transit`. [Cases and expected replies](https://github.com/567-labs/instructor-rs/blob/278dcced36a2b5b076d7b1fd20606eaabc7a75de/instructor/tests/support/generation.json) · [Python extraction cases](https://github.com/567-labs/instructor/blob/0ab894f0661a6968b17e67cf5b7657f1fcb3b9f7/tests/llm/test_core_providers/test_basic_extraction.py) · [Python enum cases](https://github.com/567-labs/instructor/blob/0ab894f0661a6968b17e67cf5b7657f1fcb3b9f7/tests/llm/test_core_providers/test_model_complexity.py) · [Select a live counterpart](parity.md#opt-in-live-checks)
+Run the offline cases from the checkout to try scalars, flat records, enums, lists, nested records and the manifest across six providers. The second test checks that a rejected `lost` label triggers a correction to `in_transit`. [Cases and expected replies](https://github.com/567-labs/instructor-rs/blob/bdeabbcbfc4d719557ec0aff90624f3795c3f672/instructor/tests/support/generation.json) · [Python extraction cases](https://github.com/567-labs/instructor/blob/06b577966efe31bc4943dabf9234010aa8e06721/tests/llm/test_core_providers/test_basic_extraction.py) · [Python enum cases](https://github.com/567-labs/instructor/blob/06b577966efe31bc4943dabf9234010aa8e06721/tests/llm/test_core_providers/test_model_complexity.py) · [Select a live counterpart](parity.md#opt-in-live-checks)
 
 ```sh
 cargo test -p instructor-ai --test providers complexity::
