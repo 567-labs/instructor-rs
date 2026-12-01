@@ -151,3 +151,32 @@ async fn strictness_requires_a_boolean_and_a_supported_typed_mode() {
         ));
     }
 }
+
+#[test]
+fn flattened_tagged_variants_require_an_open_schema() {
+    #[model]
+    #[serde(tag = "kind")]
+    enum Shape {
+        Dot { x: i32 },
+        Circle { radius: i32 },
+    }
+    #[model]
+    struct Record {
+        color: String,
+        #[serde(flatten)]
+        shape: Shape,
+    }
+
+    let client = Client::new(ProviderConfig::new(Provider::OpenAI, "test", "fixture")).unwrap();
+    let batch = client.batch::<Record>().unwrap();
+    assert!(matches!(
+        batch.prepare([request()]),
+        Err(Error::Configuration(message)) if message.contains("nested field")
+    ));
+    let record: Value =
+        serde_json::from_str(&batch.prepare([request().strict(false)]).unwrap()).unwrap();
+    assert_eq!(
+        record["body"]["text"]["format"]["schema"],
+        response_schema::<Record>()
+    );
+}

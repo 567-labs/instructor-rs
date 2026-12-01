@@ -58,7 +58,7 @@ struct Envelope<T> {
 enum Event<T> {
     RecordCreated { record: T },
     FinalCode(i64),
-    Done,
+    Partial,
 }
 
 #[test]

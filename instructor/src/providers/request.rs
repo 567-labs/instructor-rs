@@ -606,6 +606,15 @@ fn constrain_schema(schema: &mut Value, provider: Provider) -> Result<(), Error>
     };
     let close = !matches!(provider, Provider::Cohere | Provider::Google);
     if close && (is_object || map.contains_key("properties")) {
+        if map.contains_key("properties")
+            && ["oneOf", "anyOf", "allOf"]
+                .iter()
+                .any(|key| map.contains_key(*key))
+        {
+            return Err(Error::Configuration(
+                "Strict output requires one field set per object. Put flattened variants in a nested field or choose a non-strict output mode.".into(),
+            ));
+        }
         if map
             .get("additionalProperties")
             .is_some_and(|v| v.is_object() || *v == true)

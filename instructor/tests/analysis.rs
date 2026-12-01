@@ -27,6 +27,11 @@ fn counts_shared_models_once_across_tuple_map_and_union() {
     assert!(!analysis.has_warnings());
     assert!(!analysis.has_errors());
     assert_eq!(analysis.recommended_mode(), None);
+    assert_eq!(analyze_schema::<Box<Record>>(), analysis);
+    assert_eq!(
+        analyze_schema::<[Record; 1]>(),
+        analyze_schema::<Vec<Record>>()
+    );
 }
 
 #[test]

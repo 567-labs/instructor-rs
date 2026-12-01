@@ -49,7 +49,7 @@ impl SchemaAnalysis {
         let mut walk = Walk {
             report: Self::default(),
             root: schema,
-            heights: HashMap::from([("#", None)]),
+            heights: HashMap::new(),
         };
         walk.report.max_depth = walk.depth(schema, "$");
         let mut report = walk.report;
@@ -179,20 +179,19 @@ impl SchemaAnalysis {
 struct Walk<'a> {
     report: SchemaAnalysis,
     root: &'a Value,
-    // None marks a definition on the active stack. Some(height) reuses a
-    // completed definition without recounting fields or revisiting its tree.
-    heights: HashMap<&'a str, Option<usize>>,
+    // An inline visit and a $ref can reach the same node in the borrowed tree.
+    // None marks an active visit, Some(height) a completed one.
+    heights: HashMap<*const Value, Option<usize>>,
 }
 
 impl<'a> Walk<'a> {
-    fn reference(&mut self, reference: &'a str, path: &str) -> usize {
-        let name = reference
-            .rsplit('/')
-            .next()
-            .unwrap_or(reference)
-            .replace("~1", "/")
-            .replace("~0", "~");
-        if let Some(height) = self.heights.get(reference) {
+    fn depth(&mut self, node: &'a Value, path: &str) -> usize {
+        self.visit(node, path, None)
+    }
+
+    fn visit(&mut self, node: &'a Value, path: &str, name: Option<&str>) -> usize {
+        let id = std::ptr::from_ref(node);
+        if let Some(height) = self.heights.get(&id) {
             if let Some(h) = height {
                 return *h;
             }
@@ -200,25 +199,34 @@ impl<'a> Walk<'a> {
             self.report.finding(
                 Severity::Warning,
                 "RECURSIVE_REF",
-                format!("Recursive reference to {name}."),
+                format!("Recursive reference to {}.", name.unwrap_or(path)),
                 path,
                 "Check whether the selected deployment accepts recursive schemas.",
             );
             return 0;
         }
-        let Some(target) = self.root.pointer(&reference[1..]) else {
-            return 0;
+        self.heights.insert(id, None);
+        let height = match name {
+            Some(name) => self.node_height(node, &format!("{path}.${name}")),
+            None => self.node_height(node, path),
         };
-        self.heights.insert(reference, None);
-        let height = self.depth(target, &format!("{path}.${name}"));
-        self.heights.insert(reference, Some(height));
+        self.heights.insert(id, Some(height));
         height
     }
 
-    fn depth(&mut self, node: &'a Value, path: &str) -> usize {
+    fn node_height(&mut self, node: &'a Value, path: &str) -> usize {
         if let Some(reference) = node["$ref"].as_str() {
-            if reference == "#" || reference.starts_with("#/$defs/") {
-                return self.reference(reference, path);
+            if let Some(target) = reference
+                .strip_prefix('#')
+                .and_then(|p| self.root.pointer(p))
+            {
+                let name = reference
+                    .rsplit('/')
+                    .next()
+                    .unwrap()
+                    .replace("~1", "/")
+                    .replace("~0", "~");
+                return self.visit(target, path, Some(&name));
             }
         }
         let mut height = 0;
