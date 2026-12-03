@@ -1,3 +1,7 @@
+#[path = "support/previews.rs"]
+mod previews;
+use previews::{complete, preview};
+
 use futures_util::{stream, StreamExt};
 use instructor_ai::{
     model,
@@ -53,25 +57,17 @@ fn partials_are_typed_recursively_and_keep_original_required_fields() {
         Ok(r#"pha","members":[{"text":"Ada"},{"text":"Lo"#),
         Ok(r#"u"}],"admin":{"text":"Max"}}"#),
     ]);
-    let PartialEvent::Partial(first) = events.next().unwrap().unwrap() else {
-        panic!()
-    };
-    let first: GroupPartial = first;
+    let first: GroupPartial = preview(&mut events);
     assert_eq!(first.group_name.as_deref(), Some("Al"));
     assert!(first.admin.is_none());
     assert!(first.members.is_none());
 
-    let PartialEvent::Partial(second) = events.next().unwrap().unwrap() else {
-        panic!()
-    };
+    let second = preview(&mut events);
     let names: Vec<NamePartial> = second.members.unwrap();
     assert_eq!(names[0].text.as_deref(), Some("Ada"));
     assert_eq!(names[1].text.as_deref(), Some("Lo"));
 
-    let PartialEvent::Complete(last) = events.next().unwrap().unwrap() else {
-        panic!()
-    };
-    let last: Group = last;
+    let last: Group = complete(&mut events);
     assert_eq!(last.group_name, "Alpha");
     assert_eq!(last.members.unwrap()[1].text, "Lou");
     assert_eq!(last.admin.text, "Max");
@@ -91,37 +87,23 @@ fn partial_omits_unrepresentable_prefix_of_enum() {
     }
 
     let mut iter = partial::<Item>([Ok(r#"{"id":123, "color":"Bl"#), Ok("ue\"}")]);
-    let PartialEvent::Partial(item) = iter.next().unwrap().unwrap() else {
-        panic!()
-    };
+    let item = preview(&mut iter);
     assert_eq!(item.id, Some(123));
     assert!(item.color.is_none());
-    assert!(matches!(
-        iter.next(),
-        Some(Ok(PartialEvent::Complete(Item {
-            color: Color::Blue,
-            ..
-        })))
-    ));
+    assert!(matches!(complete(&mut iter).color, Color::Blue));
 }
 
 #[test]
 fn temporary_prefix_trim_preserves_spaces_in_the_final_value() {
     let mut values = partial::<Name>([Ok(r#"{"text":"hello "#), Ok(r#"world"}"#)]);
-    assert!(
-        matches!(values.next(), Some(Ok(PartialEvent::Partial(p))) if p.text.as_deref() == Some("hello"))
-    );
-    assert!(
-        matches!(values.next(), Some(Ok(PartialEvent::Complete(v))) if v.text == "hello world")
-    );
+    assert_eq!(preview(&mut values).text.as_deref(), Some("hello"));
+    assert_eq!(complete(&mut values).text, "hello world");
 }
 
 #[test]
 fn validation_and_required_field_checks_are_deferred() {
     let mut iter = partial::<Count>([Ok(r#"{"value":-1"#), Ok("}")]);
-    let PartialEvent::Partial(item) = iter.next().unwrap().unwrap() else {
-        panic!()
-    };
+    let item = preview(&mut iter);
     assert_eq!(item.value, Some(-1));
     assert!(matches!(iter.next(), Some(Err(Error::Validation(_)))));
     assert!(iter.next().is_none());
@@ -167,20 +149,28 @@ fn wide_integer_in_closed_child_survives_every_split() {
         child: Child,
     }
 
-    let input = r#"{"child":{"id":18446744073709551617}}"#;
-    for split in 0..=input.len() {
-        let events = partial::<Parent>([Ok(&input[..split]), Ok(&input[split..])]);
-        let Some(Ok(PartialEvent::Complete(parent))) = events.last() else {
-            panic!("no complete value at split {split}");
-        };
-        assert_eq!(parent.child.id, 18446744073709551617);
+    for id in [
+        0,
+        u64::MAX as u128,
+        18446744073709551617,
+        i128::MAX as u128,
+        u128::MAX,
+    ] {
+        let input = format!(r#"{{"child":{{"id":{id}}}}}"#);
+        for split in 0..=input.len() {
+            let events = partial::<Parent>([Ok(&input[..split]), Ok(&input[split..])]);
+            let Some(Ok(PartialEvent::Complete(parent))) = events.last() else {
+                panic!("no complete value at split {split}");
+            };
+            assert_eq!(parent.child.id, id);
+        }
     }
 }
 
 #[test]
 fn final_event_requires_clean_eof() {
     let mut events = partial::<Name>([Ok(r#"{"text":"a"#)]);
-    assert!(matches!(events.next(), Some(Ok(PartialEvent::Partial(_)))));
+    preview(&mut events);
     assert!(matches!(events.next(), Some(Err(Error::Incomplete(_)))));
     assert!(events.next().is_none());
     for suffix in [Ok(" trailing"), Err(Error::Provider("failed".into()))] {
@@ -207,8 +197,8 @@ fn scalar_and_collection_previews_use_schema_envelopes() {
 fn states_are_request_local() {
     let mut a = partial::<Name>([Ok("{\"text\":\"a\\"), Ok("\"b\"}")]);
     let mut b = partial::<Name>([Ok("{\"text\":\"x"), Ok("y\"}")]);
-    assert!(matches!(a.next(), Some(Ok(PartialEvent::Partial(_)))));
-    assert!(matches!(b.next(), Some(Ok(PartialEvent::Partial(_)))));
+    preview(&mut a);
+    preview(&mut b);
     assert!(matches!(a.next(), Some(Ok(PartialEvent::Complete(n))) if n.text == "a\"b"));
     assert!(matches!(b.next(), Some(Ok(PartialEvent::Complete(n))) if n.text == "xy"));
 }
@@ -237,25 +227,17 @@ fn iterable_ignores_wrapper_siblings_and_preserves_nested_values() {
 
 #[test]
 fn scalar_token_spanning_fragments_is_one_item() {
-    let values = iterable::<Value>([
-        Ok("[1"),
-        Ok("23,-1."),
-        Ok("5e"),
-        Ok("2,tru"),
-        Ok("e,null,[]]"),
-    ])
-    .collect::<Result<Vec<_>, _>>()
-    .unwrap();
-    assert_eq!(
-        values,
-        [
-            json!(123),
-            json!(-150.0),
-            json!(true),
-            Value::Null,
-            json!([])
-        ]
-    );
+    let text = "[123,-1.5e2,true,null,[]]";
+    let expected: Vec<Value> = serde_json::from_str(text).unwrap();
+    for i in 0..=text.len() {
+        for j in i..=text.len() {
+            let chunks = [Ok(&text[..i]), Ok(&text[i..j]), Ok(&text[j..])];
+            let values = iterable::<Value>(chunks)
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(values, expected);
+        }
+    }
 }
 
 #[test]
@@ -390,4 +372,17 @@ fn deeply_nested_candidates_fail_without_recursing_into_model() {
         partial::<Value>([Ok(source)]).next(),
         Some(Err(Error::Protocol(_)))
     ));
+}
+
+#[test]
+fn duplicate_iterable_wrapper_key_fails_at_every_split() {
+    for other in ["null", "true", "0", "{}", "[]"] {
+        for (a, b) in [(other, "[1]"), ("[1]", other)] {
+            let text = format!(r#"{{"tasks":{a},"\u0074asks":{b}}}"#);
+            for i in 0..=text.len() {
+                let chunks = [Ok(&text[..i]), Ok(&text[i..])];
+                assert!(iterable::<i32>(chunks).any(|item| item.is_err()), "{text}");
+            }
+        }
+    }
 }

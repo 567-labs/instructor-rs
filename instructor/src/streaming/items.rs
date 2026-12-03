@@ -12,6 +12,7 @@ pub(super) struct Items<T> {
     object: Token,
     item: Token,
     seen_document: bool,
+    tasks: bool,
     context: Value,
     model: PhantomData<fn() -> T>,
 }
@@ -20,6 +21,7 @@ pub(super) struct Items<T> {
 enum Stage {
     Root,
     Object,
+    TasksValue,
     FirstItem,
     NextItem,
     Item,
@@ -48,17 +50,6 @@ impl Token {
         self.boundaries.read(ch)
     }
 
-    fn begins_tasks(&self, ch: char) -> bool {
-        if ch != '[' || self.boundaries.depth != 1 || self.boundaries.quoted {
-            return false;
-        }
-        let suffix = self.json[self.last_quote..].trim_end();
-        let Some(key) = suffix.strip_suffix(':') else {
-            return false;
-        };
-        serde_json::from_str::<String>(key).is_ok_and(|k| k == "tasks")
-    }
-
     fn reset(&mut self) {
         self.json.clear();
         self.boundaries = Boundaries::default();
@@ -73,6 +64,7 @@ impl<T> Items<T> {
             object: Token::default(),
             item: Token::default(),
             seen_document: false,
+            tasks: false,
             context,
             model: PhantomData,
         }
@@ -90,6 +82,7 @@ impl<T> Items<T> {
 
     fn end_document(&mut self) {
         self.object.reset();
+        self.tasks = false;
         self.stage = Stage::Root;
         self.seen_document = true;
     }
@@ -116,24 +109,36 @@ impl<T: InstructMacro + DeserializeOwned> Decoder for Items<T> {
                     ch if whitespace(ch) => (),
                     _ => return Err(Error::Protocol("expected a JSON array or object".into())),
                 },
-                Stage::Object => {
-                    if self.object.begins_tasks(ch) {
-                        self.object.push(ch)?;
-                        self.stage = Stage::FirstItem;
-                    } else if self.object.push(ch)? {
-                        let value = validated(&self.object.json, &self.context)?;
-                        self.end_document();
-                        *fragment = rest;
-                        return Ok(Some(value));
+                Stage::Object | Stage::TasksValue | Stage::WrapperSuffix => {
+                    let object = &mut self.object;
+                    if ch == ':'
+                        && object.boundaries.depth == 1
+                        && !object.boundaries.quoted
+                        && serde_json::from_str::<String>(&object.json[object.last_quote..])
+                            .is_ok_and(|key| key == "tasks")
+                    {
+                        if self.tasks {
+                            return Err(Error::Protocol("duplicate tasks key".into()));
+                        }
+                        self.tasks = true;
+                        self.stage = Stage::TasksValue;
+                    } else if matches!(self.stage, Stage::TasksValue) && !whitespace(ch) {
+                        self.stage = if ch == '[' {
+                            Stage::FirstItem
+                        } else {
+                            Stage::Object
+                        };
                     }
-                }
-                Stage::WrapperSuffix => {
-                    if self.object.begins_tasks(ch) {
-                        return Err(Error::Protocol("duplicate tasks array".into()));
-                    }
-                    if self.object.push(ch)? {
-                        serde_json::from_str::<Value>(&self.object.json)?;
-                        self.end_document();
+                    if object.push(ch)? {
+                        if matches!(self.stage, Stage::WrapperSuffix) {
+                            serde_json::from_str::<Value>(&object.json)?;
+                            self.end_document();
+                        } else {
+                            let value = validated(&object.json, &self.context)?;
+                            self.end_document();
+                            *fragment = rest;
+                            return Ok(Some(value));
+                        }
                     }
                 }
                 Stage::FirstItem if ch == ']' => self.close_array()?,

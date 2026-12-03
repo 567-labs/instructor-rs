@@ -1,3 +1,7 @@
+#[path = "support/previews.rs"]
+mod previews;
+use previews::{complete, preview};
+
 use futures_util::{stream, TryStreamExt};
 use instructor_ai::{
     model,
@@ -133,19 +137,13 @@ fn adjacent_newtype_and_external_tuple_follow_payload_delimiters() {
         Ok(r#"},"b":{"row":[{"n":3},{"n":4"#),
         Ok("}]}}"),
     ]);
-    let PartialEvent::Partial(first) = events.next().unwrap().unwrap() else {
-        panic!()
-    };
+    let first = preview(&mut events);
     assert!(matches!(first.a, Some(AdjacentPartial::Item(Some(c))) if c.n == Some(4)));
-    let PartialEvent::Partial(next) = events.next().unwrap().unwrap() else {
-        panic!()
-    };
+    let next = preview(&mut events);
     assert!(
         matches!(next.b, Some(ExternalPartial::Row(None,Some(a),Some(b))) if a.n==Some(6) && b.n==Some(4))
     );
-    let PartialEvent::Complete(last) = events.next().unwrap().unwrap() else {
-        panic!()
-    };
+    let last = complete(&mut events);
     assert!(matches!(last.b,External::Row((),a,b) if a.n==6 && b.n==8));
 }
 
@@ -168,9 +166,7 @@ fn flattened_struct_checks_each_child_without_requiring_parent_fields() {
     let child_end = text.find('}').unwrap() + 1;
     for split in 1..text.len() {
         let mut events = partial::<Report>([Ok(&text[..split]), Ok(&text[split..])]);
-        let PartialEvent::Partial(snapshot) = events.next().unwrap().unwrap() else {
-            panic!()
-        };
+        let snapshot = preview(&mut events);
         let n = snapshot
             .summary
             .and_then(|s| s.counts)
@@ -180,9 +176,7 @@ fn flattened_struct_checks_each_child_without_requiring_parent_fields() {
         } else {
             assert!(n.is_none() || n == Some(2))
         }
-        let PartialEvent::Complete(full) = events.next().unwrap().unwrap() else {
-            panic!()
-        };
+        let full = complete(&mut events);
         assert_eq!(full.summary.counts[0].n, 4);
     }
     assert!(
@@ -201,12 +195,10 @@ struct Directory {
 #[test]
 fn flattened_map_excludes_sibling_aliases() {
     let mut events = partial::<Directory>([Ok(r#"{"legacy":{"n":-1},"key":{"n":3}"#), Ok("}")]);
-    let PartialEvent::Partial(snapshot) = events.next().unwrap().unwrap() else {
-        panic!()
-    };
+    let snapshot = preview(&mut events);
     assert_eq!(snapshot.raw.unwrap()["n"], -1);
     assert_eq!(snapshot.counts.unwrap()["key"].n, Some(6));
-    assert!(matches!(events.next(), Some(Ok(PartialEvent::Complete(_)))));
+    complete(&mut events);
 }
 
 #[model]
@@ -224,16 +216,12 @@ struct Ambiguous {
 #[test]
 fn untagged_choice_uses_full_input_to_choose_an_alternative() {
     let mut events = partial::<Ambiguous>([Ok(r#"{"choice":{"child":{"n":-1}"#), Ok("}"), Ok("}")]);
-    assert!(matches!(events.next(), Some(Ok(PartialEvent::Partial(_)))));
-    let PartialEvent::Partial(snapshot) = events.next().unwrap().unwrap() else {
-        panic!()
-    };
+    preview(&mut events);
+    let snapshot = preview(&mut events);
     assert!(
         matches!(snapshot.choice, Some(ChoicePartial::Fallback { child: Some(child) }) if child["n"] == -1)
     );
-    let PartialEvent::Complete(full) = events.next().unwrap().unwrap() else {
-        panic!()
-    };
+    let full = complete(&mut events);
     assert!(matches!(full.choice, Choice::Fallback {child} if child["n"] == -1));
 }
 
@@ -252,32 +240,31 @@ fn closing_a_renamed_child_keeps_its_normalized_field() {
         later: bool,
     }
 
-    let mut events = partial::<Parent>([
-        Ok(r#"{"children":[{"input":3"#),
-        Ok("}"),
-        Ok(r#"],"later":true}"#),
-    ]);
-    for want in [3, 6] {
-        let PartialEvent::Partial(snapshot) = events.next().unwrap().unwrap() else {
-            panic!("missing preview")
-        };
-        assert_eq!(
-            snapshot.children.unwrap()[0].as_ref().unwrap().n,
-            Some(want)
-        );
-        assert_eq!(snapshot.later, None);
+    for n in [0, 3, 65535, i64::MAX / 2] {
+        let prefix = format!(r#"{{"children":[{{"input":{n}"#);
+        let mut events =
+            partial::<Parent>([Ok(prefix.as_str()), Ok("}"), Ok(r#"],"later":true}"#)]);
+        for want in [n, 2 * n] {
+            let snapshot = preview(&mut events);
+            assert_eq!(
+                snapshot.children.unwrap()[0].as_ref().unwrap().n,
+                Some(want)
+            );
+            assert_eq!(snapshot.later, None);
+        }
+        let full = complete(&mut events);
+        assert_eq!(full.children[0].as_ref().unwrap().n, 2 * n);
     }
-    let PartialEvent::Complete(full) = events.next().unwrap().unwrap() else {
-        panic!()
-    };
-    assert_eq!(full.children[0].as_ref().unwrap().n, 6);
 }
 
 #[test]
 fn closed_untagged_choice_inside_root_envelope_uses_validated_variant() {
-    let mut events = partial::<Choice>([Ok(r#"{"content":{"child":{"n":-1}}"#), Ok("}")]);
-    let PartialEvent::Partial(snapshot) = events.next().unwrap().unwrap() else {
-        panic!("missing preview")
-    };
-    assert!(matches!(snapshot, ChoicePartial::Fallback { child: Some(child) } if child["n"] == -1));
+    for n in [-1, -2, i64::MIN] {
+        let prefix = format!(r#"{{"content":{{"child":{{"n":{n}}}}}"#);
+        let mut events = partial::<Choice>([Ok(prefix.as_str()), Ok("}")]);
+        let snapshot = preview(&mut events);
+        assert!(
+            matches!(snapshot, ChoicePartial::Fallback { child: Some(child) } if child["n"] == n)
+        );
+    }
 }

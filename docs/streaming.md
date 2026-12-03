@@ -82,6 +82,7 @@ Use a `for` loop on a blocking iterator or `StreamExt::next().await` on an async
 - Check for errors when opening the stream and at each item. Parse and validation failures can trigger retries until the first value arrives. Subsequent failures terminate the stream.
 - With an OpenAI `conversation`, retrying also requires a completed turn with its output items. If parsing fails earlier, inspect the conversation before sending your next turn.
 - Persist a single object on `Complete`. An interrupted response can yield previews followed by an error. On OpenAI, OpenRouter and Mistral Responses, completion requires the provider's `response.completed` event and final validation.
+- A Responses stream fails if the final payload differs from the text or tool arguments already streamed, even by whitespace. An iterable also fails on a repeated top-level `tasks` key. Earlier records may already have reached your code. Collect the stream before saving records when you need all-or-nothing results.
 - Drop the iterator or stream to release the upstream response early.
 
 In `MarkdownJson` mode, a single model waits until the end for the last complete JSON candidate. Collections yield fenced values as their enclosing objects or arrays close, or bare values at the end when the response has no fence.
