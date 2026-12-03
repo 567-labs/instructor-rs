@@ -218,6 +218,11 @@ impl Boundaries {
             if json.len() + end > MAX_BUFFER {
                 return Err(Error::Protocol("JSON token exceeds 16 MiB".into()));
             }
+            // A long value can fill a new allocation exactly. Leave room
+            // for its closing quote and delimiters without doubling again.
+            if end > json.capacity() - json.len() {
+                json.reserve(end + 8);
+            }
             json.push_str(&text[..end]);
             *text = &text[end..];
         }
