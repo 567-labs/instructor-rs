@@ -12,6 +12,7 @@ use super::{Boundaries, Decoder, Error, PartialEvent, PartialModel, Value, MAX_B
 pub(super) struct Snapshots<T> {
     json: String,
     received: usize,
+    preview: Value,
     boundaries: Boundaries,
     closed: bool,
     string_value: bool,
@@ -25,6 +26,7 @@ impl<T: ResponseModel> Snapshots<T> {
         Self {
             json: String::new(),
             received: 0,
+            preview: Value::Null,
             boundaries: Boundaries::default(),
             closed: false,
             string_value: false,
@@ -83,6 +85,7 @@ impl<T: ResponseModel + PartialModel> Decoder for Snapshots<T> {
         }
         self.append(std::mem::take(fragment))?;
         if self.closed || self.json.is_empty() {
+            self.preview = Value::Null;
             return Ok(None);
         }
         // Jiter is also the prefix parser used by Python Instructor. When an
@@ -91,60 +94,56 @@ impl<T: ResponseModel + PartialModel> Decoder for Snapshots<T> {
         for mode in [PartialMode::TrailingStrings, PartialMode::On] {
             let parsed = JsonValue::parse_with_config(self.json.trim().as_bytes(), false, mode)
                 .map_err(|e| Error::Protocol(format!("invalid partial JSON: {e}")))?;
-            if let Some(mut value) = serde_value(&parsed) {
-                // In trailing-strings mode Jiter includes an unfinished value
-                // (but not a field name) as the object's last entry. Mark it
-                // open so an enum tag cannot select a validator prematurely.
-                let unfinished_value = self.boundaries.quoted
-                    && self.string_value
-                    && matches!(mode, PartialMode::TrailingStrings);
-                let path = open_path(
-                    &parsed,
-                    self.boundaries.depth + usize::from(unfinished_value),
-                );
-                let mut path = path.as_slice();
-                if let Some(key) = self.schema.wrapper {
-                    let Some(content) = value.get_mut(key) else {
+            let mut value = &mut self.preview;
+            if serde_value(&parsed, value).is_none() {
+                continue;
+            }
+            // In trailing-strings mode Jiter includes an unfinished value
+            // (but not a field name) as the object's last entry. Mark it
+            // open so an enum tag cannot select a validator prematurely.
+            let unfinished_value = self.boundaries.quoted
+                && self.string_value
+                && matches!(mode, PartialMode::TrailingStrings);
+            let path = open_path(
+                &parsed,
+                self.boundaries.depth + usize::from(unfinished_value),
+            );
+            let mut path = path.as_slice();
+            if let Some(key) = self.schema.wrapper {
+                let Some(content) = value.get_mut(key) else {
+                    continue;
+                };
+                value = content;
+                if let Some((_, tail)) = path.split_first().filter(|(head, _)| head.as_str() == key)
+                {
+                    path = tail;
+                } else if value.is_object() || value.is_array() {
+                    let mut model = T::deserialize(value.take())
+                        .map_err(|e| Error::Validation(e.to_string()))?;
+                    model
+                        .validate_with_context(&self.context)
+                        .map_err(Error::Validation)?;
+                    return Ok(Some(PartialEvent::Partial(model.into_partial())));
+                }
+            }
+            let mut snapshot = match T::Partial::deserialize(&*value) {
+                Ok(snapshot) => snapshot,
+                // A custom deserializer can turn an unrepresentable
+                // field into a valid partial. Start from its normalized
+                // form and project closed children from the source.
+                Err(_) => {
+                    let mut normalized = value.clone();
+                    T::prepare_partial(&mut normalized, Some(path), &self.context)
+                        .map_err(Error::Validation)?;
+                    let Ok(snapshot) = serde_json::from_value(normalized) else {
                         continue;
                     };
-                    value = content.take();
-                    if let Some((_, tail)) =
-                        path.split_first().filter(|(head, _)| head.as_str() == key)
-                    {
-                        path = tail;
-                    } else if value.is_object() || value.is_array() {
-                        let mut model =
-                            T::deserialize(value).map_err(|e| Error::Validation(e.to_string()))?;
-                        model
-                            .validate_with_context(&self.context)
-                            .map_err(Error::Validation)?;
-                        return Ok(Some(PartialEvent::Partial(model.into_partial())));
-                    }
+                    snapshot
                 }
-                let mut snapshot = match T::Partial::deserialize(&value) {
-                    Ok(snapshot) => snapshot,
-                    // A custom deserializer can turn an unrepresentable
-                    // field into a valid partial. Start from its normalized
-                    // form and project closed children from the source.
-                    Err(_) => {
-                        let mut normalized = value.clone();
-                        T::prepare_partial(&mut normalized, Some(path), &self.context)
-                            .map_err(Error::Validation)?;
-                        let Ok(snapshot) = serde_json::from_value(normalized) else {
-                            continue;
-                        };
-                        snapshot
-                    }
-                };
-                T::prepare_projection(
-                    &mut value,
-                    Some(path),
-                    &self.context,
-                    T::slot(&mut snapshot),
-                )
+            };
+            T::prepare_projection(value, Some(path), &self.context, T::slot(&mut snapshot))
                 .map_err(Error::Validation)?;
-                return Ok(Some(PartialEvent::Partial(snapshot)));
-            }
+            return Ok(Some(PartialEvent::Partial(snapshot)));
         }
         Ok(None)
     }
@@ -183,26 +182,82 @@ fn open_path(mut value: &JsonValue<'_>, depth: usize) -> Vec<String> {
 // Jiter's partial parser returns its own borrowed JSON tree. Only provisional
 // snapshots take this path. Final deserialization always uses the original
 // text, preserving explicit nulls, numeric precision and duplicate-key checks.
-fn serde_value(value: &JsonValue<'_>) -> Option<Value> {
-    Some(match value {
+fn serde_value(value: &JsonValue<'_>, out: &mut Value) -> Option<()> {
+    *out = match value {
         JsonValue::Null => Value::Null,
         JsonValue::Bool(b) => Value::Bool(*b),
         JsonValue::Int(n) => (*n).into(),
         JsonValue::BigInt(n) => Value::Number(serde_json::Number::from_i128(n.try_into().ok()?)?),
         JsonValue::Float(f) => Value::Number(serde_json::Number::from_f64(*f)?),
-        JsonValue::Str(s) => Value::String(s.to_string()),
-        JsonValue::Array(a) => Value::Array(a.iter().map(serde_value).collect::<Option<_>>()?),
-        JsonValue::Object(o) => Value::Object(
-            o.iter()
-                .map(|(k, v)| Some((k.to_string(), serde_value(v)?)))
-                .collect::<Option<_>>()?,
-        ),
-    })
+        JsonValue::Str(s) => {
+            if let Value::String(old) = out {
+                s.as_ref().clone_into(old);
+                return Some(());
+            }
+            Value::String(s.to_string())
+        }
+        JsonValue::Array(items) => {
+            if !out.is_array() {
+                *out = Value::Array(Vec::new());
+            }
+            let array = out.as_array_mut()?;
+            array.resize_with(items.len(), || Value::Null);
+            for (item, slot) in items.iter().zip(array) {
+                serde_value(item, slot)?;
+            }
+            return Some(());
+        }
+        JsonValue::Object(items) => {
+            // Projection may mutate the tree. Reuse storage only, rewriting every
+            // value. Exact key order also rules out stale or duplicate keys.
+            if let Value::Object(map) = out {
+                if map
+                    .keys()
+                    .map(String::as_str)
+                    .eq(items.iter().map(|(k, _)| k.as_ref()))
+                {
+                    for ((_, item), slot) in items.iter().zip(map.values_mut()) {
+                        serde_value(item, slot)?;
+                    }
+                    return Some(());
+                }
+            }
+            let mut map = serde_json::Map::new();
+            for (key, item) in items.iter() {
+                let mut slot = Value::Null;
+                serde_value(item, &mut slot)?;
+                map.insert(key.to_string(), slot);
+            }
+            Value::Object(map)
+        }
+    };
+    Some(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn previews_depend_only_on_the_current_prefix() {
+        let raw = r#"{"tasks":[{"a":null,"b":"雪"},{"b":[],"a":1e2},{"a":{},"a":[true]}]}"#;
+        let mut reused = Value::Null;
+        let ends = raw.char_indices().map(|(i, _)| i).filter(|&i| i > 0);
+        for end in ends.clone().chain(ends.rev()) {
+            for mode in [PartialMode::TrailingStrings, PartialMode::On] {
+                let parsed =
+                    JsonValue::parse_with_config(&raw.as_bytes()[..end], false, mode).unwrap();
+                let mut fresh = Value::Null;
+                serde_value(&parsed, &mut fresh).unwrap();
+                serde_value(&parsed, &mut reused).unwrap();
+                assert_eq!(reused, fresh, "byte {end}");
+                // A validator is allowed to replace a value in a closed child.
+                if let Some(field) = reused.pointer_mut("/tasks/0/b") {
+                    *field = Value::Bool(false);
+                }
+            }
+        }
+    }
 
     #[test]
     fn open_path_follows_input_order_and_ignores_braces_in_strings() {
