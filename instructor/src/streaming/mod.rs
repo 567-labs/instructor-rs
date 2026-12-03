@@ -219,9 +219,9 @@ impl Boundaries {
                 return Err(Error::Protocol("JSON token exceeds 16 MiB".into()));
             }
             // A long value can fill a new allocation exactly. Leave room
-            // for its closing quote and delimiters without doubling again.
+            // for delimiters and short trailing fields in this fragment.
             if end > json.capacity() - json.len() {
-                json.reserve(end + 8);
+                json.reserve(end + (text.len() - end).clamp(8, 64));
             }
             json.push_str(&text[..end]);
             *text = &text[end..];
