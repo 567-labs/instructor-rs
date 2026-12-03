@@ -227,18 +227,21 @@ fn openai_translates_and_preserves_order_and_structured_metadata() {
 #[test]
 fn generic_instructions_keep_json_arrays_as_text_on_openai() {
     fn instructions() -> Value {
-        json!(["Classify the event", {"type":"input_text","source":"screen"}])
+        json!(["Classify the event", {"type":"{{ tag }}","source":"screen"}])
     }
     #[derive(DecisionModel)]
     struct Check {
         #[decision(Noul::new(instructions()))]
         probability: f64,
     }
-    let request = PreparedDecision::<Check>::new(OPENAI, json!({})).unwrap();
-    assert_eq!(
-        request.body()["questions"][0]["instructions"],
-        instructions().to_string()
-    );
+    for tag in ["input_text", "input_image", "input_json", "other"] {
+        let request = PreparedDecision::<Check>::new(OPENAI, json!({"tag":tag})).unwrap();
+        let expected = json!(["Classify the event",{"type":tag,"source":"screen"}]);
+        assert_eq!(
+            request.body()["questions"][0]["instructions"],
+            expected.to_string()
+        );
+    }
     let part = json!({"type":"input_text","text":"Literal"});
     for (route, name, part) in [
         (OPENAI, "typo", part.clone()),
@@ -249,7 +252,8 @@ fn generic_instructions_keep_json_arrays_as_text_on_openai() {
             json!({"type":"input_json","data":false}),
         ),
     ] {
-        let request = DecisionRequest::context(json!({})).question_parts(name, [part]);
+        let request =
+            DecisionRequest::context(json!({"tag":"input_text"})).question_parts(name, [part]);
         assert!(PreparedDecision::<Check>::new(route, request).is_err());
     }
 }
@@ -533,6 +537,27 @@ fn fixture(route: &str) -> (DecisionRequest, Value, Value) {
     }
 }
 
+fn decision_endpoint(
+    server: &mut Server,
+    route: &str,
+    path: &str,
+) -> (DecisionRequest, Value, mockito::Mock) {
+    let (request, body, raw) = fixture(route);
+    let images = if route == TYPESAFE {
+        Matcher::Exact("true".into())
+    } else {
+        Matcher::Missing
+    };
+    let endpoint = server
+        .mock("POST", path)
+        .match_header("authorization", "Bearer test-key")
+        .match_header("typesafe-danger-zone-images", images)
+        .match_body(Matcher::Json(body))
+        .with_body(raw.to_string())
+        .expect(2);
+    (request, raw, endpoint)
+}
+
 #[test]
 fn blocking_provider_http_contracts() {
     let mut server = Server::new();
@@ -541,22 +566,8 @@ fn blocking_provider_http_contracts() {
         let client = config().build_blocking().unwrap();
         assert_eq!(client.endpoint(), format!("{base}{path}"));
         assert_eq!(client.model(), route.split_once('/').unwrap().1);
-        let (request, body, raw) = fixture(route);
-        let mock = server
-            .mock("POST", path)
-            .match_header("authorization", "Bearer test-key")
-            .match_header(
-                "typesafe-danger-zone-images",
-                if route == TYPESAFE {
-                    Matcher::Exact("true".into())
-                } else {
-                    Matcher::Missing
-                },
-            )
-            .match_body(Matcher::Json(body))
-            .with_body(raw.to_string())
-            .expect(2)
-            .create();
+        let (request, raw, endpoint) = decision_endpoint(&mut server, route, path);
+        let mock = endpoint.create();
         let http = reqwest::blocking::Client::builder()
             .no_proxy()
             .build()
@@ -802,27 +813,12 @@ fn provider_question_and_cache_limits() {
 async fn async_provider_http_contracts() {
     let mut server = Server::new_async().await;
     for (route, _, path, _) in ROUTES {
-        let (request, body, raw) = fixture(route);
-        let mock = server
-            .mock("POST", path)
-            .match_header("authorization", "Bearer api-key")
-            .match_header(
-                "typesafe-danger-zone-images",
-                if route == TYPESAFE {
-                    Matcher::Exact("true".into())
-                } else {
-                    Matcher::Missing
-                },
-            )
-            .match_body(Matcher::Json(body))
-            .with_body(raw.to_string())
-            .expect(2)
-            .create_async()
-            .await;
+        let (request, raw, endpoint) = decision_endpoint(&mut server, route, path);
+        let mock = endpoint.create_async().await;
         let http = reqwest::Client::builder().no_proxy().build().unwrap();
         let client = DecisionsConfig::new(route)
             .unwrap()
-            .api_key("api-key")
+            .api_key("test-key")
             .endpoint(server.url() + path)
             .with_client(http)
             .unwrap();

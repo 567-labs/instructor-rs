@@ -49,7 +49,14 @@ impl Expected {
         let value = if let Some((low, high)) = scale {
             // Avoid overflowing high - low for intervals spanning zero.
             let weight = value / max;
-            low * (1.0 - weight) + high * weight
+            if weight == 1.0 {
+                high
+            } else if low < 0.0 && high > 0.0 {
+                low * (1.0 - weight) + high * weight
+            } else {
+                // Adding a nondecreasing offset avoids rounding reversals.
+                (low + (high - low) * weight).min(high)
+            }
         } else {
             value
         };
@@ -520,5 +527,46 @@ impl<T: DecisionModel> PreparedDecision<T> {
             .validate_decision(context, self.strict)
             .map_err(DecisionError::Validation)?;
         Ok(result)
+    }
+}
+
+#[test]
+fn scaled_scores_are_monotone_bounded_and_preserve_endpoints() {
+    let bounds = [
+        -f64::MAX,
+        -0.1,
+        (-0.1_f64).next_up(),
+        0.0,
+        f64::from_bits(1),
+        0.1,
+        0.1_f64.next_up(),
+        f64::MAX.next_down(),
+        f64::MAX,
+    ];
+    for (i, &low) in bounds.iter().enumerate() {
+        for &high in &bounds[i + 1..] {
+            let expected = Expected::Score {
+                max: 2.0,
+                scale: Some((low, high)),
+            };
+            let mut prev = low;
+            for n in 0..=1000 {
+                let answer = json!({"type":"score", "score":n as f64 / 500.0});
+                let value = expected
+                    .parse(Provider::OpenAi, &answer)
+                    .unwrap()
+                    .as_f64()
+                    .unwrap();
+                assert!(
+                    (prev..=high).contains(&value),
+                    "{low}..{high} at {n}: {prev} -> {value}"
+                );
+                if n == 0 {
+                    assert_eq!(value, low);
+                }
+                prev = value;
+            }
+            assert_eq!(prev, high);
+        }
     }
 }

@@ -99,7 +99,7 @@ A choice requires 2–255 options for OpenAI or 1–255 string labels for Jev. L
 
 Use `.example(value)` on a choice or level, `.example(value, bool)` on a predicate, or `.example(value, index)` on a score. The library groups examples with their meanings and formats inputs with Rust's `ToString`. Use strings when their exact spelling matters.
 
-With three levels, a score spans 0–2. Applying `.scale(0.0, 10.0)` maps a raw 1.4 to 7.0. Bounds must be finite and increasing. Scaling applies before application validation.
+With three levels, a score spans 0–2. Applying `.scale(0.0, 10.0)` maps a raw 1.4 to 7.0. Bounds must be finite and increasing. The lowest and highest scores map to those endpoints. Increasing the score never lowers the scaled result, though rounding can give adjacent scores the same value. Scaling applies before application validation.
 
 ## Send a message or an image to Jev
 
