@@ -1,5 +1,5 @@
 //! Local preflight analysis and advisory output mode selection.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -92,27 +92,15 @@ impl SchemaAnalysis {
     /// modes that can be requested explicitly at a particular deployment.
     pub fn select_mode(&self, provider: Provider, prefer_strict: bool) -> Mode {
         use Mode::{Json, JsonSchema, MarkdownJson, Tools};
-        let preferences = if self.has_recursion {
-            [MarkdownJson, Json, JsonSchema, Tools]
-        } else if prefer_strict && self.recommended_mode().is_some() {
-            [JsonSchema, Tools, MarkdownJson, Json]
-        } else if !prefer_strict && self.complexity_score() > 70 {
-            [MarkdownJson, JsonSchema, Tools, Json]
-        } else {
-            return Tools;
-        };
-        let candidates: &[Mode] = match provider {
-            Provider::OpenAI => &[Tools, JsonSchema, MarkdownJson, Json],
-            Provider::Anthropic => &[Tools, Json, JsonSchema],
-            Provider::Google => &[Tools, Json],
-            Provider::Cohere | Provider::Mistral | Provider::OpenRouter => {
-                &[Tools, JsonSchema, MarkdownJson]
-            }
-        };
-        preferences
-            .into_iter()
-            .find(|m| candidates.contains(m))
-            .unwrap_or(Tools)
+        match provider {
+            Provider::Google | Provider::Anthropic if self.has_recursion => Json,
+            _ if self.has_recursion => MarkdownJson,
+            Provider::Google => Tools,
+            _ if prefer_strict && self.recommended_mode().is_some() => JsonSchema,
+            Provider::Anthropic if self.complexity_score() > 70 => JsonSchema,
+            _ if self.complexity_score() > 70 => MarkdownJson,
+            _ => Tools,
+        }
     }
 
     fn finding(
@@ -266,16 +254,33 @@ impl<'a> Walk<'a> {
                     "Consider grouping related properties.",
                 );
             }
+            let required = node["required"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            // Index wide objects once. Tiny objects avoid the allocation.
+            let names: Option<HashSet<_>> = (count > 10 && required.len() > 10)
+                .then(|| required.iter().filter_map(Value::as_str).collect());
             for (key, item) in properties {
-                if node["required"]
-                    .as_array()
-                    .is_some_and(|list| list.iter().any(|s| s == key))
-                {
-                    self.report.num_required += 1;
+                let mandatory = match &names {
+                    Some(names) => names.contains(key.as_str()),
+                    None => required.iter().any(|s| s == key),
+                };
+                self.report.num_required += usize::from(mandatory);
+                self.report.num_optional += usize::from(!mandatory);
+                // No children or findings. Skip path allocation and memoization.
+                if item.as_object().is_some_and(|o| {
+                    o.keys().all(|k| {
+                        matches!(
+                            k.as_str(),
+                            "type" | "title" | "description" | "format" | "default"
+                        )
+                    })
+                }) {
+                    height = height.max(1);
                 } else {
-                    self.report.num_optional += 1;
+                    height = height.max(1 + self.depth(item, &format!("{path}.{key}")));
                 }
-                height = height.max(1 + self.depth(item, &format!("{path}.{key}")));
             }
         }
         if node["additionalProperties"].is_object() {

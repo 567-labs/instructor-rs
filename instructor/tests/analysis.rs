@@ -127,13 +127,15 @@ fn escapes_definition_paths_and_handles_missing_references_and_boolean_nodes() {
 
 #[test]
 fn global_complexity_thresholds_match_python() {
-    for n in [10, 11, 12, 13, 20, 21, 50, 51] {
+    for n in 0..=64 {
         let properties: Map<String, Value> = (0..n)
             .map(|i| (i.to_string(), json!({"type":"string"})))
             .collect();
-        let names: Vec<_> = properties.keys().collect();
+        let mut names: Vec<_> = properties.keys().rev().collect();
+        names.extend(properties.keys());
         let report =
             SchemaAnalysis::from_json_schema(&json!({"properties":properties,"required":names}));
+        assert_eq!(report.num_required, n);
         let found = |code| report.findings.iter().any(|f| f.code == code);
         assert_eq!(found("WIDE_OBJECT"), n > 10);
         assert_eq!(found("MANY_REQUIRED"), n > 12);
