@@ -203,14 +203,15 @@ mod tests {
             id: u128,
         }
         let context = &Value::Null;
-        let id = u128::MAX;
-        let scalar = format!(r#"{{"content":{id}}}"#);
-        let list = format!(r#"{{"tasks":[{{"id":{id}}}]}}"#);
-        assert_eq!(parse_response::<u128>(&scalar, context).unwrap(), id);
-        assert_eq!(
-            parse_response::<Vec<Row>>(&list, context).unwrap()[0].id,
-            id
-        );
+        for id in (0..128).map(|bit| u128::MAX >> bit) {
+            let scalar = format!(r#"{{"content":{id}}}"#);
+            let list = format!(r#"{{"tasks":[{{"id":{id}}}]}}"#);
+            assert_eq!(parse_response::<u128>(&scalar, context).unwrap(), id);
+            assert_eq!(
+                parse_response::<Vec<Row>>(&list, context).unwrap()[0].id,
+                id
+            );
+        }
         let duplicate = r#"{"tasks":[{"id":1,"id":2}]}"#;
         assert!(matches!(
             parse_response::<Vec<Row>>(duplicate, context),

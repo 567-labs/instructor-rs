@@ -39,6 +39,12 @@ fn response(text: &str, tokens: Option<u64>) -> Value {
     })
 }
 
+fn reply(server: &mut Server, text: &str, tokens: Option<u64>) -> mockito::Mock {
+    server
+        .mock("POST", "/responses")
+        .with_body(response(text, tokens).to_string())
+}
+
 #[test]
 fn reask_accumulates_usage_and_preserves_request_and_raw_response() {
     let mut server = Server::new();
@@ -109,13 +115,11 @@ fn reask_accumulates_usage_and_preserves_request_and_raw_response() {
 
 #[test]
 fn exact_attempt_counts_and_failed_history() {
-    for retries in [0, 1, 3] {
+    for retries in 0..=5 {
         let mut server = Server::new();
         let expected = (retries + 1) as usize;
-        let mock = server
-            .mock("POST", "/responses")
+        let mock = reply(&mut server, "broken", Some(3))
             .expect(expected)
-            .with_body(response("broken", Some(3)).to_string())
             .create();
         let result = BlockingClient::new(config(&server))
             .unwrap()
@@ -143,14 +147,8 @@ fn token_budget_uses_cumulative_usage_and_fails_closed() {
         (None, StopReason::UsageUnavailable { budget: 10 }),
     ] {
         let mut server = Server::new();
-        let first = server
-            .mock("POST", "/responses")
-            .with_body(response("broken", Some(6)).to_string())
-            .create();
-        let second = server
-            .mock("POST", "/responses")
-            .with_body(response("broken", last_tokens).to_string())
-            .create();
+        let first = reply(&mut server, "broken", Some(6)).create();
+        let second = reply(&mut server, "broken", last_tokens).create();
         let result = BlockingClient::new(config(&server))
             .unwrap()
             .create::<Amount>(Request::new("").token_budget(10));
@@ -197,15 +195,11 @@ fn invalid_budget_and_undefined_templates_are_rejected_before_io() {
 #[tokio::test]
 async fn async_validator_runs_inside_the_retry_loop() {
     let mut server = Server::new_async().await;
-    let first = server
-        .mock("POST", "/responses")
-        .with_body(response(r#"{"value":3}"#, None).to_string())
+    let first = reply(&mut server, r#"{"value":3}"#, None)
         .create_async()
         .await;
-    let second = server
-        .mock("POST", "/responses")
+    let second = reply(&mut server, r#"{"value":8}"#, None)
         .match_body(Matcher::Regex("must be even".into()))
-        .with_body(response(r#"{"value":8}"#, None).to_string())
         .create_async()
         .await;
     let client = Client::new(config(&server)).unwrap();
@@ -228,22 +222,16 @@ async fn async_validator_runs_inside_the_retry_loop() {
 #[tokio::test]
 async fn concurrent_calls_keep_templates_validation_and_retry_history_local() {
     let mut server = Server::new_async().await;
-    let low = server
-        .mock("POST", "/responses")
+    let low = reply(&mut server, r#"{"value":2}"#, Some(7))
         .match_body(Matcher::Regex("min=1".into()))
-        .with_body(response(r#"{"value":2}"#, Some(7)).to_string())
         .create_async()
         .await;
-    let high = server
-        .mock("POST", "/responses")
+    let high = reply(&mut server, r#"{"value":2}"#, Some(1))
         .match_body(Matcher::Regex("min=9".into()))
-        .with_body(response(r#"{"value":2}"#, Some(1)).to_string())
         .create_async()
         .await;
-    let retry = server
-        .mock("POST", "/responses")
+    let retry = reply(&mut server, r#"{"value":10}"#, Some(2))
         .match_body(Matcher::Regex("min=9.*below minimum".into()))
-        .with_body(response(r#"{"value":10}"#, Some(2)).to_string())
         .create_async()
         .await;
     let req = Request::new("min={{ min }}").token_budget(2);
@@ -274,9 +262,7 @@ async fn request_namespaces_partition_identical_prompts_on_a_shared_cache() {
     let a = default.clone().cache_namespace("team-a");
     let b = default.clone().cache_namespace("team-b");
     for (req, value) in [(&default, 1), (&a, 2), (&b, 3)] {
-        let mock = server
-            .mock("POST", "/responses")
-            .with_body(response(&json!({"value":value}).to_string(), None).to_string())
+        let mock = reply(&mut server, &json!({"value":value}).to_string(), None)
             .create_async()
             .await;
         let result = client.create::<Amount>(req.clone()).await.unwrap();
@@ -578,10 +564,8 @@ fn disk_cache_persists_only_with_matching_identity_and_namespace() {
 fn disk_cache_recovers_from_corrupt_records_and_expiration() {
     let dir = tempfile::tempdir().unwrap();
     let mut server = Server::new();
-    let mock = server
-        .mock("POST", "/responses")
+    let mock = reply(&mut server, r#"{"value":1}"#, None)
         .expect(4)
-        .with_body(response(r#"{"value":1}"#, None).to_string())
         .create();
     let errors = Arc::new(Mutex::new(0));
     let log = errors.clone();
@@ -624,11 +608,7 @@ fn disk_cache_recovers_from_corrupt_records_and_expiration() {
 #[test]
 fn elapsed_limit_and_policy_predicate_stop_before_reasking() {
     let mut server = Server::new();
-    let mock = server
-        .mock("POST", "/responses")
-        .expect(2)
-        .with_body(response("invalid", None).to_string())
-        .create();
+    let mock = reply(&mut server, "invalid", None).expect(2).create();
     let client = BlockingClient::new(config(&server)).unwrap();
     let req = Request::new("query");
     let stop = req.clone().retry_policy(|failed| {
@@ -689,10 +669,7 @@ fn custom_policy_can_retry_transient_http_errors_without_changing_the_prompt() {
 #[test]
 fn terminal_api_failure_after_reask_preserves_history_and_emits_last_attempt() {
     let mut server = Server::new();
-    let first = server
-        .mock("POST", "/responses")
-        .with_body(response("invalid", Some(9)).to_string())
-        .create();
+    let first = reply(&mut server, "invalid", Some(9)).create();
     let second = server
         .mock("POST", "/responses")
         .with_status(403)
@@ -734,14 +711,8 @@ fn terminal_api_failure_after_reask_preserves_history_and_emits_last_attempt() {
 #[test]
 fn metadata_separates_cumulative_usage_from_provider_envelope_and_cached_usage() {
     let mut server = Server::new();
-    let invalid = server
-        .mock("POST", "/responses")
-        .with_body(response("invalid", Some(9)).to_string())
-        .create();
-    let valid = server
-        .mock("POST", "/responses")
-        .with_body(response(r#"{"value":9}"#, Some(4)).to_string())
-        .create();
+    let invalid = reply(&mut server, "invalid", Some(9)).create();
+    let valid = reply(&mut server, r#"{"value":9}"#, Some(4)).create();
     let client = BlockingClient::new(config(&server)).unwrap().with_cache(1);
     let result = client.create_with_metadata::<Amount>("query").unwrap();
     assert_eq!(result.total_tokens, Some(13));
@@ -780,18 +751,21 @@ async fn custom_transport_keeps_provider_keys_at_the_configured_origin() {
             Err(Error::Configuration(msg)) if msg.contains("HttpTransport")
         ));
         let client = transport.client(config).unwrap();
-        let redirect = origin
-            .mock("POST", Matcher::Any)
-            .match_header(header, "fixture")
-            .match_header("x-tenant", "app")
-            .with_status(307)
-            .with_header("location", &format!("{}/away", destination.url()))
-            .create_async()
-            .await;
-        let err = client.create_raw("query").await.unwrap_err();
-        redirect.assert_async().await;
-        away.assert_async().await;
-        assert_eq!(err.http_details().unwrap().status, 307);
+        for status in [301, 302, 303, 307, 308] {
+            let redirect = origin
+                .mock("POST", Matcher::Any)
+                .match_header(header, "fixture")
+                .match_header("x-tenant", "app")
+                .with_status(status)
+                .with_header("location", &format!("{}/away", destination.url()))
+                .create_async()
+                .await;
+            let err = client.create_raw("query").await.unwrap_err();
+            redirect.assert_async().await;
+            away.assert_async().await;
+            assert_eq!(err.http_details().unwrap().status as usize, status);
+            redirect.remove_async().await;
+        }
     }
 }
 

@@ -439,42 +439,40 @@ async fn second_file_failure_leaves_existing_file_and_download_is_recoverable() 
             })
             .to_string(),
         )
-        .expect(3)
+        .expect(4)
         .create_async()
         .await;
     let output = server
         .mock("GET", "/v1/files/out/content")
         .with_body(good().to_string())
-        .expect(3)
+        .expect(4)
         .create_async()
         .await;
-    let bad = server
-        .mock("GET", "/v1/files/err/content")
-        .with_status(502)
-        .with_header("x-request-id", "req_file")
-        .with_body("bad upstream")
-        .create_async()
-        .await;
-    let err = batch.download("job", &dest).await.unwrap_err();
-    let details = err.http_details().unwrap();
-    assert_eq!(details.status, 502);
-    assert_eq!(details.request_id.as_deref(), Some("req_file"));
-    assert_eq!(details.code, None);
-    assert_eq!(std::fs::read_to_string(&dest).unwrap(), "original");
-    bad.assert_async().await;
-    bad.remove_async().await;
-    let range = server
-        .mock("GET", "/v1/files/err/content")
-        .with_status(206)
-        .with_header("content-range", "bytes 0-2/1000")
-        .with_body("abc")
-        .create_async()
-        .await;
-    let err = batch.download("job", &dest).await.unwrap_err();
-    assert!(err.to_string().contains("206"));
-    assert_eq!(std::fs::read_to_string(&dest).unwrap(), "original");
-    range.assert_async().await;
-    range.remove_async().await;
+    for (code, key, value) in [
+        (502, "x-request-id", "req_file"),
+        (206, "content-range", "bytes 0-2/1000"),
+        (206, "content-range", "bytes 997-999/1000"),
+    ] {
+        let reply = server
+            .mock("GET", "/v1/files/err/content")
+            .with_status(code)
+            .with_header(key, value)
+            .with_body("abc")
+            .create_async()
+            .await;
+        let err = batch.download("job", &dest).await.unwrap_err();
+        if code == 206 {
+            assert!(err.to_string().contains("206"));
+        } else {
+            let details = err.http_details().unwrap();
+            assert_eq!(details.status, 502);
+            assert_eq!(details.request_id.as_deref(), Some("req_file"));
+            assert_eq!(details.code, None);
+        }
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "original");
+        reply.assert_async().await;
+        reply.remove_async().await;
+    }
     let errors = server
         .mock("GET", "/v1/files/err/content")
         .with_body(error().to_string())
@@ -498,12 +496,14 @@ fn anth_success(reason: &str, blocks: Value) -> Value {
 fn anthropic_batch_leaves_output_tokens_after_manual_thinking() {
     let config = ProviderConfig::new(Provider::Anthropic, "claude-sonnet-4-5", "fixture");
     let batch = Client::new(config).unwrap().batch::<Amount>().unwrap();
-    let thinking = json!({"type":"enabled", "budget_tokens":1024});
-    let request = Request::new("extract").option("thinking", thinking);
-    let requests = [request.clone(), request.option("max_tokens", 4096)];
-    let rows = lines(&batch.prepare(requests).unwrap());
-    assert_eq!(rows[0]["params"]["max_tokens"], 2048);
-    assert_eq!(rows[1]["params"]["max_tokens"], 4096);
+    for budget in [1024, 1025, 2048, 3072] {
+        let thinking = json!({"type":"enabled", "budget_tokens":budget});
+        let request = Request::new("extract").option("thinking", thinking);
+        let requests = [request.clone(), request.option("max_tokens", 4096)];
+        let rows = lines(&batch.prepare(requests).unwrap());
+        assert_eq!(rows[0]["params"]["max_tokens"], budget + 1024);
+        assert_eq!(rows[1]["params"]["max_tokens"], 4096);
+    }
 }
 
 #[test]
