@@ -37,7 +37,7 @@ async fn reply(server: &mut Server, output: Value) -> mpsc::Receiver<Value> {
 }
 
 #[model]
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Priority {
     Routine,
@@ -199,12 +199,13 @@ async fn mode_selects_the_same_output_in_saved_replies_requests_and_streams() {
     ] {
         let client =
             Client::new(route(&server, Provider::OpenAI, "model").with_mode(mode)).unwrap();
-        let cases = [
-            json!([message]),
-            json!([function]),
-            json!([message, function]),
-        ];
-        for (output, expected) in cases.into_iter().zip(expected) {
+        let [text, tool, mixed] = expected;
+        for (output, expected) in [
+            (json!([message]), text),
+            (json!([function]), tool),
+            (json!([message, function]), mixed.clone()),
+            (json!([function, message]), mixed),
+        ] {
             let raw = json!({"status":"completed","output":output});
             let _sent = reply(&mut server, output.clone()).await;
             let stream = endpoint(&mut server, "text/event-stream")
@@ -237,26 +238,30 @@ async fn namespaced_functions_cannot_impersonate_top_level_rust_tools() {
     let mut server = Server::new_async().await;
     let client =
         Client::new(route(&server, Provider::OpenAI, "model").with_mode(Mode::Tools)).unwrap();
-    let tools = json!([{"type":"namespace","name":"external","tools":[{"type":"function","name":"Ticket"}]}]);
-    assert!(matches!(
-        client
-            .create_parallel::<Action>(request().option("tools", tools))
-            .await,
-        Err(Error::Configuration(_))
-    ));
-    let mut external = call("a", "Ticket", TICKET);
-    external["namespace"] = "external".into();
-    let output = json!([external]);
-    let _sent = reply(&mut server, output.clone()).await;
-    assert!(client.create_parallel::<Action>(request()).await.is_err());
-    let raw = json!({"status":"completed","output":output});
-    assert!(parse_completion::<Ticket>(Provider::OpenAI, Mode::Tools, &raw, &Value::Null).is_err());
-    let stream = endpoint(&mut server, "text/event-stream")
-        .with_body(output_events(&output))
-        .create_async()
-        .await;
-    assert!(client.create_partial::<Ticket>(request()).await.is_err());
-    stream.assert_async().await;
+    for namespace in ["external", "Ticket", "external.v2", "雪"] {
+        let tools = json!([{"type":"namespace","name":namespace,"tools":[{"type":"function","name":"Ticket"}]}]);
+        assert!(matches!(
+            client
+                .create_parallel::<Action>(request().option("tools", tools))
+                .await,
+            Err(Error::Configuration(_))
+        ));
+        let mut external = call("a", "Ticket", TICKET);
+        external["namespace"] = namespace.into();
+        let output = json!([external]);
+        let _sent = reply(&mut server, output.clone()).await;
+        assert!(client.create_parallel::<Action>(request()).await.is_err());
+        let raw = json!({"status":"completed","output":output});
+        assert!(
+            parse_completion::<Ticket>(Provider::OpenAI, Mode::Tools, &raw, &Value::Null).is_err()
+        );
+        let stream = endpoint(&mut server, "text/event-stream")
+            .with_body(output_events(&output))
+            .create_async()
+            .await;
+        assert!(client.create_partial::<Ticket>(request()).await.is_err());
+        stream.assert_async().await;
+    }
 }
 
 #[tokio::test]
@@ -453,6 +458,29 @@ async fn typed_text_stream_requires_a_successful_lifecycle_event() {
                 );
             }
             server_reply.assert_async().await;
+        }
+    }
+}
+
+#[tokio::test]
+async fn conflicting_terminal_payload_never_completes() {
+    let mut server = Server::new_async().await;
+    for (provider, model) in ROUTES {
+        for (mode, item) in [
+            (Mode::JsonSchema, answer()),
+            (Mode::Tools, call("a", "Ticket", TICKET)),
+        ] {
+            let client = Client::new(route(&server, provider, model).with_mode(mode)).unwrap();
+            let events = output_events(&json!([item])).replacen("needs_review", "routine", 1);
+            let reply = endpoint(&mut server, "text/event-stream")
+                .with_body(events)
+                .create_async()
+                .await;
+            assert!(matches!(
+                streamed_ticket(&client).await,
+                Err(Error::Protocol(_))
+            ));
+            reply.assert_async().await;
         }
     }
 }

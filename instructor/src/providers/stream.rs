@@ -8,6 +8,7 @@ use crate::streaming::{SseDecoder, SseEvent, MAX_BUFFER};
 use crate::Error;
 use futures_util::{stream::BoxStream, StreamExt};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::sync::mpsc::Sender;
 
@@ -44,6 +45,9 @@ impl ProviderConfig {
                     let fragment = parser.event(event, &mut completed)?;
                     if !fragment.is_empty() {
                         parser.has_output = true;
+                        if let Some(hash) = &mut parser.responses {
+                            hash.update(&fragment);
+                        }
                         yield fragment;
                     }
                     if parser.done { break; }
@@ -69,7 +73,7 @@ struct Parser {
     indexed: Option<IndexedCalls>,
     provider: Provider,
     mode: Mode,
-    responses: bool,
+    responses: Option<Sha256>,
     expected: String,
     selected: Option<u64>,
     streamed_name: String,
@@ -89,7 +93,7 @@ impl Parser {
             indexed: None,
             provider: config.provider,
             mode: config.mode,
-            responses: config.uses_responses(),
+            responses: config.uses_responses().then(Sha256::new),
             expected,
             selected: None,
             streamed_name: String::new(),
@@ -120,7 +124,7 @@ impl Parser {
             if !matches!(
                 self.provider,
                 Provider::OpenAI | Provider::OpenRouter | Provider::Mistral
-            ) || self.responses
+            ) || self.responses.is_some()
             {
                 return Err(Error::Incomplete("Unexpected end sentinel".into()));
             }
@@ -138,7 +142,7 @@ impl Parser {
             return Err(Error::Provider(data.into()));
         }
         match self.provider {
-            _ if self.responses => {
+            _ if self.responses.is_some() => {
                 let fragment = self.responses(kind, &raw);
                 if kind == "response.completed" && raw["response"]["output"].is_array() {
                     if let Some(sender) = completed.take() {
@@ -418,12 +422,19 @@ impl Parser {
                     || (!self.has_output && self.fallback.is_empty())
                 {
                     let result = responses_output(response, self.mode, &self.expected)?;
-                    if !self.has_output
-                        && !self
-                            .fallback
-                            .iter()
-                            .flat_map(|s| s.bytes())
-                            .eq(result.bytes())
+                    if let Some(hash) = self.responses.take().filter(|_| self.has_output) {
+                        // Iterables may have already released records. Verify the
+                        // canonical bytes without retaining a second transcript.
+                        if hash.finalize() != Sha256::digest(result.as_bytes()) {
+                            return Err(Error::Protocol(
+                                "Responses output contradicts streamed deltas".into(),
+                            ));
+                        }
+                    } else if !self
+                        .fallback
+                        .iter()
+                        .flat_map(|s| s.bytes())
+                        .eq(result.bytes())
                     {
                         self.fallback.clear();
                         return Ok(result.into_owned());
