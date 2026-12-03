@@ -129,3 +129,85 @@ fn test_enum_as_struct_property() {
     ];
     assert_eq!(User::get_info(), Struct(record("User", "", fields)));
 }
+
+// Optional and list wrappers change the outer field, never its children.
+fn check_wrappers<T: InstructMacro>(expected: impl Fn(bool, bool) -> Parameter) {
+    /// Lookup
+    #[derive(InstructMacro)]
+    struct Lookup<T> {
+        /// Result
+        item: T,
+    }
+
+    for (info, optional, list) in [
+        (Lookup::<T>::get_info(), false, false),
+        (Lookup::<Option<T>>::get_info(), true, false),
+        (Lookup::<Vec<T>>::get_info(), false, true),
+        (Lookup::<Option<Vec<T>>>::get_info(), true, true),
+        (Lookup::<Vec<Option<T>>>::get_info(), true, true),
+    ] {
+        let row = record("Lookup", "Lookup", vec![expected(optional, list)]);
+        assert_eq!(info, Struct(row));
+    }
+}
+
+fn check_scalar<T: InstructMacro>(name: &str) {
+    check_wrappers::<T>(|is_optional, is_list| {
+        Parameter::Field(ParameterInfo {
+            name: "item".into(),
+            comment: "Result".into(),
+            r#type: if is_optional {
+                format!("Option<{name}>")
+            } else {
+                name.into()
+            },
+            is_optional,
+            is_list,
+        })
+    });
+}
+
+#[test]
+fn wrapped_strings() {
+    check_scalar::<String>("String");
+}
+
+#[test]
+fn wrapped_integers() {
+    check_scalar::<i32>("i32");
+}
+
+#[test]
+fn wrapped_records() {
+    /// Default description
+    #[derive(InstructMacro)]
+    struct Person {
+        /// Given name
+        name: String,
+        /// Years
+        age: i32,
+    }
+    let fields = vec![
+        field("name", "String", "Given name"),
+        field("age", "i32", "Years"),
+    ];
+    check_wrappers::<Person>(|is_optional, is_list| {
+        Parameter::Struct(StructInfo {
+            is_optional,
+            is_list,
+            ..record("item", "Result", fields.clone())
+        })
+    });
+}
+
+#[test]
+fn wrapped_enums() {
+    check_wrappers::<Status>(|is_optional, is_list| {
+        Parameter::Enum(EnumInfo {
+            is_optional,
+            is_list,
+            description: "Result".into(),
+            ..status("item")
+        })
+    });
+}
