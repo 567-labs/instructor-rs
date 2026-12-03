@@ -11,6 +11,7 @@ use super::{Boundaries, Decoder, Error, PartialEvent, PartialModel, Value, MAX_B
 
 pub(super) struct Snapshots<T> {
     json: String,
+    received: usize,
     boundaries: Boundaries,
     closed: bool,
     string_value: bool,
@@ -23,6 +24,7 @@ impl<T: ResponseModel> Snapshots<T> {
     pub fn new(context: Value) -> Self {
         Self {
             json: String::new(),
+            received: 0,
             boundaries: Boundaries::default(),
             closed: false,
             string_value: false,
@@ -32,11 +34,13 @@ impl<T: ResponseModel> Snapshots<T> {
         }
     }
 
-    fn append(&mut self, text: &str) -> Result<(), Error> {
-        if text.len() + self.json.len() > MAX_BUFFER {
+    fn append(&mut self, mut text: &str) -> Result<(), Error> {
+        self.received += text.len();
+        if self.received > MAX_BUFFER {
             return Err(Error::Protocol("partial model exceeds 16 MiB".into()));
         }
-        for mut ch in text.chars() {
+        while let Some(mut ch) = self.boundaries.advance(&mut self.json, &mut text)? {
+            text = &text[ch.len_utf8()..];
             // Repair raw controls in strings before tracking escapes. Between
             // tokens a control must remain a separator (e.g. "1\n2").
             if !self.boundaries.quoted && ch.is_control() {
@@ -222,6 +226,18 @@ mod tests {
                     .unwrap();
             let path = open_path(&parsed, boundaries.depth);
             assert_eq!(&path, want);
+        }
+    }
+
+    #[test]
+    fn fragment_boundaries_cannot_bypass_the_partial_size_limit() {
+        let wire = format!(r#" {{"content":"{}"}}"#, "x".repeat(MAX_BUFFER - 15));
+        assert_eq!(wire.len(), MAX_BUFFER);
+        for cut in [0, 1, MAX_BUFFER / 2, MAX_BUFFER] {
+            let mut snapshot = Snapshots::<String>::new(Value::Null);
+            snapshot.append(&wire[..cut]).unwrap();
+            snapshot.append(&wire[cut..]).unwrap();
+            assert!(snapshot.append(" ").is_err());
         }
     }
 }

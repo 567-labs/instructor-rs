@@ -77,6 +77,8 @@ cargo run -p instructor-ai --example stream_iterable -- openrouter/openai/gpt-6.
 
 Use a `for` loop on a blocking iterator or `StreamExt::next().await` on an async stream. A later record may fail. To commit records together, collect into `Result<Vec<_>, _>` or use `TryStreamExt::try_collect`. For a non-streaming list, call `create::<Vec<Assignment>>`.
 
+For long lists, prefer `create_iterable` when you only need finished records. A partial snapshot includes the growing list each time. The partial decoder accepts up to 16 MiB of JSON text, including whitespace across all fragments. The iterable decoder limits each record and the wrapper metadata separately, so the whole list can be larger.
+
 ## Handle errors and cancellation
 
 - Check for errors when opening the stream and at each item. Parse and validation failures can trigger retries until the first value arrives. Subsequent failures terminate the stream.

@@ -207,6 +207,23 @@ pub(crate) struct Boundaries {
 }
 
 impl Boundaries {
+    // All stopping bytes are ASCII. Inside an unescaped string the
+    // intervening UTF-8 run cannot change the boundary state.
+    fn advance(&self, json: &mut String, text: &mut &str) -> Result<Option<char>, Error> {
+        if self.quoted && !self.escaped {
+            let end = text
+                .bytes()
+                .position(|b| matches!(b, 0..=31 | b'"' | b'\\'))
+                .unwrap_or(text.len());
+            if json.len() + end > MAX_BUFFER {
+                return Err(Error::Protocol("JSON token exceeds 16 MiB".into()));
+            }
+            json.push_str(&text[..end]);
+            *text = &text[end..];
+        }
+        Ok(text.chars().next())
+    }
+
     /// True when the root container or string closed on this character.
     pub(crate) fn read(&mut self, ch: char) -> Result<bool, Error> {
         if self.quoted {

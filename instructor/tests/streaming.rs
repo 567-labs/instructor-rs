@@ -386,3 +386,20 @@ fn duplicate_iterable_wrapper_key_fails_at_every_split() {
         }
     }
 }
+
+#[test]
+fn both_decoders_preserve_escaped_strings_at_every_split() {
+    for slash_count in 0..8 {
+        let text = format!("雪{}\"🌷\u{1f}\n\t\\", "\\".repeat(slash_count));
+        let wire = json!({"tasks":[{"text":text}]}).to_string();
+        for (i, _) in wire.char_indices() {
+            let pieces = || [Ok(&wire[..i]), Ok(&wire[i..])];
+            let items = iterable::<Name>(pieces())
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(items[0].text, text);
+            assert!(matches!(partial::<Vec<Name>>(pieces()).last(),
+                Some(Ok(PartialEvent::Complete(names))) if names == items));
+        }
+    }
+}

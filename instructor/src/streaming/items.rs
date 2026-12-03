@@ -39,9 +39,7 @@ struct Token {
 impl Token {
     fn push(&mut self, ch: char) -> Result<bool, Error> {
         if self.json.len() + ch.len_utf8() > MAX_BUFFER {
-            return Err(Error::Protocol(
-                "iterable item or metadata exceeds 16 MiB".into(),
-            ));
+            return Err(Error::Protocol("JSON token exceeds 16 MiB".into()));
         }
         if ch == '"' && !self.boundaries.quoted {
             self.last_quote = self.json.len();
@@ -96,9 +94,17 @@ impl<T: InstructMacro + DeserializeOwned> Decoder for Items<T> {
     type Item = T;
 
     fn read(&mut self, fragment: &mut &str) -> Result<Option<T>, Error> {
-        let input = std::mem::take(fragment);
-        for (offset, ch) in input.char_indices() {
-            let rest = &input[offset + ch.len_utf8()..];
+        while !fragment.is_empty() {
+            let token = if matches!(self.stage, Stage::Item) {
+                &mut self.item
+            } else {
+                &mut self.object
+            };
+            let Some(ch) = token.boundaries.advance(&mut token.json, fragment)? else {
+                break;
+            };
+            let input = *fragment;
+            *fragment = &input[ch.len_utf8()..];
             match self.stage {
                 Stage::Root => match ch {
                     '[' => self.stage = Stage::FirstItem,
@@ -136,7 +142,6 @@ impl<T: InstructMacro + DeserializeOwned> Decoder for Items<T> {
                         } else {
                             let value = validated(&object.json, &self.context)?;
                             self.end_document();
-                            *fragment = rest;
                             return Ok(Some(value));
                         }
                     }
@@ -154,10 +159,8 @@ impl<T: InstructMacro + DeserializeOwned> Decoder for Items<T> {
                     // Consume its separator on the next call.
                     let scalar = self.item.boundaries.depth == 0 && !self.item.boundaries.quoted;
                     if scalar && (whitespace(ch) || matches!(ch, ',' | ']')) {
-                        *fragment = &input[offset..];
-                    } else if self.item.push(ch)? {
-                        *fragment = rest;
-                    } else {
+                        *fragment = input;
+                    } else if !self.item.push(ch)? {
                         continue;
                     }
                     let value = validated(&self.item.json, &self.context)?;
