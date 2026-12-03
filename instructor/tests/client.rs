@@ -25,6 +25,10 @@ fn minimum(value: &mut u32, context: &Value) -> Result<(), String> {
     Ok(())
 }
 
+fn blocking(server: &Server) -> BlockingClient {
+    BlockingClient::new(config(server)).unwrap()
+}
+
 fn config(server: &Server) -> ProviderConfig {
     ProviderConfig::new(Provider::OpenAI, "test-model", "test-key")
         .with_mode(Mode::JsonSchema)
@@ -63,18 +67,16 @@ fn reask_accumulates_usage_and_preserves_request_and_raw_response() {
         .create();
     let events = Arc::new(Mutex::new(Vec::new()));
     let log = events.clone();
-    let client = BlockingClient::new(config(&server))
-        .unwrap()
-        .on_event(move |n, event| {
-            let name = match event {
-                Event::Request(_) => "request".to_string(),
-                Event::Response(_) => "response".into(),
-                Event::Usage { total_tokens } => format!("tokens {total_tokens}"),
-                Event::ParseError(_) => "parse".into(),
-                other => panic!("unexpected {other:?}"),
-            };
-            log.lock().unwrap().push(format!("{n} {name}"));
-        });
+    let client = blocking(&server).on_event(move |n, event| {
+        let name = match event {
+            Event::Request(_) => "request".to_string(),
+            Event::Response(_) => "response".into(),
+            Event::Usage { total_tokens } => format!("tokens {total_tokens}"),
+            Event::ParseError(_) => "parse".into(),
+            other => panic!("unexpected {other:?}"),
+        };
+        log.lock().unwrap().push(format!("{n} {name}"));
+    });
     let req = Request::new("minimum {{ min }}")
         .context(json!({"min":4}))
         .token_budget(11)
@@ -121,9 +123,7 @@ fn exact_attempt_counts_and_failed_history() {
         let mock = reply(&mut server, "broken", Some(3))
             .expect(expected)
             .create();
-        let result = BlockingClient::new(config(&server))
-            .unwrap()
-            .create::<Amount>(Request::new("").max_retries(retries));
+        let result = blocking(&server).create::<Amount>(Request::new("").max_retries(retries));
         let Err(Error::Retry {
             reason: StopReason::RetriesExhausted,
             total_tokens,
@@ -149,9 +149,7 @@ fn token_budget_uses_cumulative_usage_and_fails_closed() {
         let mut server = Server::new();
         let first = reply(&mut server, "broken", Some(6)).create();
         let second = reply(&mut server, "broken", last_tokens).create();
-        let result = BlockingClient::new(config(&server))
-            .unwrap()
-            .create::<Amount>(Request::new("").token_budget(10));
+        let result = blocking(&server).create::<Amount>(Request::new("").token_budget(10));
         let Err(Error::Retry {
             reason: actual,
             total_tokens,
@@ -171,7 +169,7 @@ fn token_budget_uses_cumulative_usage_and_fails_closed() {
 #[test]
 fn invalid_budget_and_undefined_templates_are_rejected_before_io() {
     let server = Server::new();
-    let client = BlockingClient::new(config(&server)).unwrap();
+    let client = blocking(&server);
     let req = Request::new("x").token_budget(1);
     assert!(matches!(
         client.create_raw(req.clone()),
@@ -283,7 +281,7 @@ async fn request_namespaces_partition_identical_prompts_on_a_shared_cache() {
 #[test]
 fn invalid_request_namespaces_fail_before_http() {
     let server = Server::new();
-    let client = BlockingClient::new(config(&server)).unwrap();
+    let client = blocking(&server);
     for namespace in [Value::Null, json!(""), json!(123)] {
         let req = Request::new("same").option("cache_namespace", namespace);
         assert!(
@@ -301,7 +299,7 @@ fn cached_raw_completion_is_revalidated_and_bounded() {
         .expect(5)
         .with_body(raw.to_string())
         .create();
-    let client = BlockingClient::new(config(&server)).unwrap().with_cache(1);
+    let client = blocking(&server).with_cache(1);
     client.create::<Amount>("same").unwrap();
     let (model, body) = client.create_with_completion::<Amount>("same").unwrap();
     assert_eq!(body, raw);
@@ -450,7 +448,7 @@ fn raw_requests_carry_native_attachment_blocks() {
 #[test]
 fn malformed_or_unsupported_media_fails_before_io() {
     let server = Server::new();
-    let client = BlockingClient::new(config(&server)).unwrap();
+    let client = blocking(&server);
     for file in [
         Media::url("image/png", "file:///tmp/local"),
         Media::bytes("image/png", []),
@@ -511,8 +509,7 @@ fn streams_retry_only_before_exposing_an_item() {
     let req = Request::new("read")
         .context(json!({"min":5}))
         .on_event(record("request"));
-    let mut iter = BlockingClient::new(config(&server))
-        .unwrap()
+    let mut iter = blocking(&server)
         .on_event(record("client"))
         .create_iterable::<Amount>(req)
         .unwrap();
@@ -569,8 +566,7 @@ fn disk_cache_recovers_from_corrupt_records_and_expiration() {
         .create();
     let errors = Arc::new(Mutex::new(0));
     let log = errors.clone();
-    let client = BlockingClient::new(config(&server))
-        .unwrap()
+    let client = blocking(&server)
         .with_disk_cache(dir.path(), "domain")
         .unwrap()
         .on_event(move |_, e| {
@@ -609,7 +605,7 @@ fn disk_cache_recovers_from_corrupt_records_and_expiration() {
 fn elapsed_limit_and_policy_predicate_stop_before_reasking() {
     let mut server = Server::new();
     let mock = reply(&mut server, "invalid", None).expect(2).create();
-    let client = BlockingClient::new(config(&server)).unwrap();
+    let client = blocking(&server);
     let req = Request::new("query");
     let stop = req.clone().retry_policy(|failed| {
         assert_eq!(failed.attempt, 1);
@@ -651,7 +647,7 @@ fn custom_policy_can_retry_transient_http_errors_without_changing_the_prompt() {
         ))
         .with_body(response(r#"{"value":4}"#, Some(3)).to_string())
         .create();
-    let client = BlockingClient::new(config(&server)).unwrap();
+    let client = blocking(&server);
     let result = client
         .create::<Amount>(Request::new("query").retry_policy(|failed| {
             let details = failed.error.http_details()?;
@@ -683,10 +679,7 @@ fn terminal_api_failure_after_reask_preserves_history_and_emits_last_attempt() {
             *log.lock().unwrap() = Some(n)
         }
     });
-    let err = BlockingClient::new(config(&server))
-        .unwrap()
-        .create::<Amount>(req)
-        .unwrap_err();
+    let err = blocking(&server).create::<Amount>(req).unwrap_err();
     let details = err.http_details().unwrap();
     assert_eq!(details.status, 403);
     assert_eq!(details.request_id.as_deref(), Some("req_denied"));
@@ -713,7 +706,7 @@ fn metadata_separates_cumulative_usage_from_provider_envelope_and_cached_usage()
     let mut server = Server::new();
     let invalid = reply(&mut server, "invalid", Some(9)).create();
     let valid = reply(&mut server, r#"{"value":9}"#, Some(4)).create();
-    let client = BlockingClient::new(config(&server)).unwrap().with_cache(1);
+    let client = blocking(&server).with_cache(1);
     let result = client.create_with_metadata::<Amount>("query").unwrap();
     assert_eq!(result.total_tokens, Some(13));
     assert_eq!(result.attempts, 2);

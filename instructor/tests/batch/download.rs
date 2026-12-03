@@ -1,4 +1,4 @@
-use super::{config, Amount, BlockingClient, Client, Error, Provider, Server};
+use super::{blocking_batch, config, Amount, Client, Error, Provider, Server};
 use std::{
     fs, io,
     sync::{mpsc, Mutex},
@@ -128,10 +128,7 @@ async fn cancelled_transfer_cannot_overwrite_a_concurrent_download() {
 #[test]
 fn openai_output_and_error_files_keep_their_exact_bytes() {
     let mut server = Server::new();
-    let batch = BlockingClient::new(config(Provider::OpenAI, &server.url()))
-        .unwrap()
-        .batch::<Amount>()
-        .unwrap();
+    let batch = blocking_batch(Provider::OpenAI, &server);
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("result.jsonl");
     let cases = [
@@ -172,10 +169,7 @@ fn openai_output_and_error_files_keep_their_exact_bytes() {
 #[test]
 fn mistral_invalid_utf8_fails_without_publishing_and_retry_preserves_permissions() {
     let mut server = Server::new();
-    let batch = BlockingClient::new(config(Provider::Mistral, &server.url()))
-        .unwrap()
-        .batch::<Amount>()
-        .unwrap();
+    let batch = blocking_batch(Provider::Mistral, &server);
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("result.jsonl");
     fs::write(&dest, "original").unwrap();

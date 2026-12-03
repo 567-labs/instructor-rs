@@ -1,5 +1,5 @@
 use instructor_ai::{
-    batch::{BatchItem, BatchOptions},
+    batch::{Batch, BatchItem, BatchOptions, BlockingBatch},
     model, BlockingClient, Client, Error, Message, Mode, Provider, ProviderConfig, Request,
 };
 use mockito::{Matcher, Server};
@@ -33,6 +33,20 @@ fn config(provider: Provider, base: &str) -> ProviderConfig {
 
 fn client(provider: Provider) -> Client {
     Client::new(config(provider, "https://example.test")).unwrap()
+}
+
+fn blocking_batch(provider: Provider, server: &Server) -> BlockingBatch<Amount> {
+    BlockingClient::new(config(provider, &server.url()))
+        .unwrap()
+        .batch()
+        .unwrap()
+}
+
+fn async_batch(provider: Provider, server: &Server) -> Batch<Amount> {
+    Client::new(config(provider, &server.url()))
+        .unwrap()
+        .batch()
+        .unwrap()
 }
 
 fn item() -> BatchItem {
@@ -324,10 +338,7 @@ fn individual_failures_preserve_id_and_raw_and_keep_other_rows() {
 #[test]
 fn openai_blocking_submit_and_job_management() {
     let mut server = Server::new();
-    let batch = BlockingClient::new(config(Provider::OpenAI, &server.url()))
-        .unwrap()
-        .batch::<Amount>()
-        .unwrap();
+    let batch = blocking_batch(Provider::OpenAI, &server);
     let jsonl = batch.prepare([item()]).unwrap();
     let upload = server
         .mock("POST", "/v1/files")
@@ -390,10 +401,7 @@ fn openai_blocking_submit_and_job_management() {
 #[tokio::test]
 async fn openai_terminal_jobs_read_output_and_error_file_once() {
     let mut server = Server::new_async().await;
-    let batch = Client::new(config(Provider::OpenAI, &server.url()))
-        .unwrap()
-        .batch::<Amount>()
-        .unwrap();
+    let batch = async_batch(Provider::OpenAI, &server);
     let output = server
         .mock("GET", "/v1/files/out/content")
         .with_body(good().to_string())
@@ -424,10 +432,7 @@ async fn openai_terminal_jobs_read_output_and_error_file_once() {
 #[tokio::test]
 async fn second_file_failure_leaves_existing_file_and_download_is_recoverable() {
     let mut server = Server::new_async().await;
-    let batch = Client::new(config(Provider::OpenAI, &server.url()))
-        .unwrap()
-        .batch::<Amount>()
-        .unwrap();
+    let batch = async_batch(Provider::OpenAI, &server);
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("results");
     std::fs::write(&dest, "original").unwrap();
@@ -548,10 +553,7 @@ fn anthropic_rejects_duplicate_and_foreign_calls() {
 #[tokio::test]
 async fn anthropic_inline_requests_and_result_variants() {
     let mut server = Server::new_async().await;
-    let batch = Client::new(config(Provider::Anthropic, &server.url()))
-        .unwrap()
-        .batch::<Amount>()
-        .unwrap();
+    let batch = async_batch(Provider::Anthropic, &server);
     let input = batch.prepare([item()]).unwrap();
     let submit = server
         .mock("POST", "/v1/messages/batches")
@@ -615,10 +617,7 @@ async fn anthropic_inline_requests_and_result_variants() {
 #[test]
 fn mistral_file_jobs_and_deletion() {
     let mut server = Server::new();
-    let batch = BlockingClient::new(config(Provider::Mistral, &server.url()))
-        .unwrap()
-        .batch::<Amount>()
-        .unwrap();
+    let batch = blocking_batch(Provider::Mistral, &server);
     let upload = server
         .mock("POST", "/v1/files")
         .with_body(r#"{"id":"file"}"#)

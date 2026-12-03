@@ -1012,20 +1012,16 @@ fn shared_model_attributes_apply_to_decisions_and_scaled_values() {
         "Where should this ticket go?"
     );
     assert_eq!(base.parse(&raw).unwrap().priority, 6.0);
-    assert_eq!(
-        prepared(json!({"min":7})).parse(&raw).unwrap().priority,
-        7.0
-    );
-    assert!(prepared(json!({"min":9}))
-        .parse(&raw)
-        .unwrap_err()
-        .to_string()
-        .contains("escalate"));
-    assert!(prepared(json!({"closed":true}))
-        .parse(&raw)
-        .unwrap_err()
-        .to_string()
-        .contains("sales closed"));
+    for min in 0..=10 {
+        let parsed = prepared(json!({"min":min})).parse(&raw);
+        if min > 8 {
+            assert!(parsed.unwrap_err().to_string().contains("escalate"));
+        } else {
+            assert_eq!(parsed.unwrap().priority, f64::from(min.max(6)));
+        }
+        let closed = prepared(json!({"min":min, "closed":true})).parse(&raw);
+        assert!(closed.unwrap_err().to_string().contains("sales closed"));
+    }
 }
 
 #[test]

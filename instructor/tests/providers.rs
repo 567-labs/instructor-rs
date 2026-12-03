@@ -50,6 +50,10 @@ fn config(server: &Server, p: Provider, mode: Mode) -> ProviderConfig {
         .with_mode(mode)
 }
 
+fn test_client(server: &Server, provider: Provider, mode: Mode) -> Client {
+    Client::new(config(server, provider, mode)).unwrap()
+}
+
 fn request() -> Request {
     Request::messages(vec![
         Message::system("Extract"),
@@ -210,7 +214,7 @@ async fn all_providers_send_native_requests_and_return_original_envelopes() {
                 .with_body(envelope.to_string())
                 .create_async()
                 .await;
-            let client = Client::new(config(&server, provider, mode)).unwrap();
+            let client = test_client(&server, provider, mode);
             let result = client.create_with_completion::<Person>(request()).await;
             endpoint.assert_async().await;
             let (p, raw) = result.unwrap();
@@ -400,7 +404,7 @@ async fn partial_delivers_preview_before_next_delta_and_finishes_before_http_eof
         })
         .create_async()
         .await;
-    let client = Client::new(config(&server, Provider::OpenAI, Mode::JsonSchema)).unwrap();
+    let client = test_client(&server, Provider::OpenAI, Mode::JsonSchema);
     tokio::time::timeout(timeout, async {
         let mut values = client.create_partial::<Person>(request()).await.unwrap();
         assert!(
@@ -439,7 +443,7 @@ async fn fragmented_native_streams_yield_typed_partials_then_complete() {
             )
             .create_async()
             .await;
-            let client = Client::new(config(&server, p, mode)).unwrap();
+            let client = test_client(&server, p, mode);
             let stream = client.create_partial::<Person>(request()).await;
             endpoint.assert_async().await;
             let items: Vec<_> = stream.unwrap().try_collect().await.unwrap();
@@ -483,7 +487,7 @@ async fn all_default_provider_streams_yield_iterable_items_in_order() {
         )
         .create_async()
         .await;
-        let client = Client::new(config(&server, p, mode)).unwrap();
+        let client = test_client(&server, p, mode);
         let stream = client.create_iterable::<Person>(request()).await;
         endpoint.assert_async().await;
         let people: Vec<Person> = stream.unwrap().try_collect().await.unwrap();
@@ -559,7 +563,7 @@ async fn native_tool_retries_replay_correlated_messages_and_preserve_signatures(
             .with_body(completion(p, Mode::Tools, person()).to_string())
             .create_async()
             .await;
-        let client = Client::new(config(&server, p, Mode::Tools)).unwrap();
+        let client = test_client(&server, p, Mode::Tools);
         let req = Request::new("Renée is 41").max_retries(1);
         let result = client.create::<Person>(req.clone()).await;
         first.assert_async().await;
@@ -587,7 +591,7 @@ async fn all_provider_token_budgets_count_native_usage_for_failed_attempts() {
             .with_body(invalid.to_string())
             .create_async()
             .await;
-        let client = Client::new(config(&server, p, p.default_mode())).unwrap();
+        let client = test_client(&server, p, p.default_mode());
         let err = client
             .create::<Person>(Request::new("Renée").token_budget(100))
             .await
@@ -614,7 +618,7 @@ async fn all_providers_flag_truncation_even_for_parseable_json() {
             .with_body(raw.to_string())
             .create_async()
             .await;
-        let client = Client::new(config(&server, p, p.default_mode())).unwrap();
+        let client = test_client(&server, p, p.default_mode());
         assert!(matches!(
             client.create::<Person>("Renée").await,
             Err(Error::Incomplete(_))
@@ -655,7 +659,7 @@ async fn errors_after_provisional_output_are_terminal_and_skip_complete() {
             .with_body(start + &frame(&content) + &frame(&stop))
             .create_async()
             .await;
-        let client = Client::new(config(&server, p, Mode::JsonSchema)).unwrap();
+        let client = test_client(&server, p, Mode::JsonSchema);
         let mut values = client.create_partial::<Person>("Renée").await.unwrap();
         assert!(matches!(
             values.next().await,
@@ -691,7 +695,7 @@ async fn provider_http_diagnostics_survive_terminal_errors() {
             "invalid_request_error",
         ),
     ] {
-        let client = Client::new(config(&server, provider, mode)).unwrap();
+        let client = test_client(&server, provider, mode);
         let failed = mock(&mut server, provider, mode, stream)
             .with_status(400)
             .with_header(header, "req_local")
@@ -723,7 +727,7 @@ async fn openai_and_anthropic_and_router_handle_http_errors_refusals_and_malform
     let mut server = Server::new_async().await;
     for p in [Provider::OpenAI, Provider::Anthropic, Provider::OpenRouter] {
         let mode = Mode::Tools;
-        let client = Client::new(config(&server, p, mode)).unwrap();
+        let client = test_client(&server, p, mode);
         let rate_limited = mock(&mut server, p, mode, false)
             .with_status(429)
             .with_body("quota")
@@ -769,7 +773,7 @@ async fn openai_and_anthropic_and_router_handle_http_errors_refusals_and_malform
 async fn openrouter_preserves_routing_and_reports_errors_inside_successful_http() {
     let mut server = Server::new_async().await;
     let p = Provider::OpenRouter;
-    let client = Client::new(config(&server, p, Mode::JsonSchema)).unwrap();
+    let client = test_client(&server, p, Mode::JsonSchema);
     let route = json!({"order":["Anthropic"],"require_parameters":true,"allow_fallbacks":false});
     let endpoint=mock(&mut server,p,Mode::JsonSchema,false).match_body(Matcher::PartialJson(json!({
         "model":model_id(p), "provider":route, "response_format":{"type":"json_schema","json_schema":{"strict":true}}
@@ -799,7 +803,7 @@ async fn streams_require_completion_markers_and_well_formed_events() {
             )
             .create_async()
             .await;
-        let client = Client::new(config(&server, Provider::OpenAI, Mode::JsonSchema)).unwrap();
+        let client = test_client(&server, Provider::OpenAI, Mode::JsonSchema);
         let err = client
             .create_partial::<Person>(request())
             .await
@@ -908,8 +912,7 @@ async fn json_and_markdown_json_prompt_for_schema_and_raw_skips_formatting() {
                 .with_body(raw.to_string())
                 .create_async()
                 .await;
-            Client::new(config(&server, p, mode))
-                .unwrap()
+            test_client(&server, p, mode)
                 .create::<Person>(request())
                 .await
                 .unwrap();
@@ -925,8 +928,7 @@ async fn json_and_markdown_json_prompt_for_schema_and_raw_skips_formatting() {
             .with_body(r#"{"id":"response_id"}"#)
             .create_async()
             .await;
-        let resp = Client::new(config(&server, p, Mode::JsonSchema))
-            .unwrap()
+        let resp = test_client(&server, p, Mode::JsonSchema)
             .create_raw("Hi")
             .await
             .unwrap();
@@ -938,7 +940,7 @@ async fn json_and_markdown_json_prompt_for_schema_and_raw_skips_formatting() {
 #[tokio::test]
 async fn options_cannot_overwrite_mode_payloads() {
     let server = Server::new_async().await;
-    let client = Client::new(config(&server, Provider::OpenAI, Mode::Tools)).unwrap();
+    let client = test_client(&server, Provider::OpenAI, Mode::Tools);
     for (key, v) in [
         ("stream", json!(true)),
         ("messages", json!([])),
@@ -962,7 +964,7 @@ async fn options_cannot_overwrite_mode_payloads() {
 #[tokio::test]
 async fn responses_uses_input_and_named_tool_with_aligned_text_format() {
     let mut server = Server::new_async().await;
-    let client = Client::new(config(&server, Provider::OpenAI, Mode::ResponsesTools)).unwrap();
+    let client = test_client(&server, Provider::OpenAI, Mode::ResponsesTools);
     let params = json!({"type":"object","additionalProperties":false,"required":["age","name"]});
     let matcher = Matcher::PartialJson(json!({
         "input":[{"role":"user","content":"Renée"}],"max_output_tokens":250,
@@ -1005,7 +1007,7 @@ async fn responses_uses_input_and_named_tool_with_aligned_text_format() {
 #[tokio::test]
 async fn responses_can_return_text_with_builtins_and_ignore_commentary() {
     let mut server = Server::new_async().await;
-    let client = Client::new(config(&server, Provider::OpenAI, Mode::ResponsesTools)).unwrap();
+    let client = test_client(&server, Provider::OpenAI, Mode::ResponsesTools);
     let m=mock(&mut server,Provider::OpenAI,Mode::ResponsesTools,false).match_body(Matcher::PartialJson(json!({
         "tools":[{"type":"web_search"},{"type":"function","name":"Person"}]
     }))).match_request(|r| {
@@ -1048,7 +1050,7 @@ async fn responses_stream_selects_one_matching_output_and_skips_auxiliary_deltas
         )
         .create_async()
         .await;
-        let client = Client::new(config(&server, Provider::OpenAI, Mode::ResponsesTools)).unwrap();
+        let client = test_client(&server, Provider::OpenAI, Mode::ResponsesTools);
         let mut output = client.create_partial::<Person>(request()).await.unwrap();
         let preview = output.next().await.unwrap().unwrap();
         assert!(
@@ -1063,7 +1065,7 @@ async fn responses_stream_selects_one_matching_output_and_skips_auxiliary_deltas
 #[tokio::test]
 async fn responses_failures_refusals_and_incomplete_states_are_typed() {
     let mut server = Server::new_async().await;
-    let client = Client::new(config(&server, Provider::OpenAI, Mode::ResponsesTools)).unwrap();
+    let client = test_client(&server, Provider::OpenAI, Mode::ResponsesTools);
     let examples = [
         (
             "failed",
@@ -1176,7 +1178,7 @@ async fn native_history_is_preserved_before_retries_and_after_schema_instruction
                 .await;
             endpoints.push(endpoint);
         }
-        let client = Client::new(config(&server, p, mode)).unwrap();
+        let client = test_client(&server, p, mode);
         let result = client.create::<Person>(request).await;
         for endpoint in endpoints {
             endpoint.assert_async().await;
@@ -1200,7 +1202,7 @@ async fn native_items_and_typed_messages_compose_in_order() {
         .with_body("{}")
         .create_async()
         .await;
-    let client = Client::new(config(&server, p, mode)).unwrap();
+    let client = test_client(&server, p, mode);
     client.create_raw(req).await.unwrap();
     m.assert_async().await;
     for history in [vec![], vec![Value::Null]] {
@@ -1229,9 +1231,7 @@ async fn explicit_tool_choices_reach_initial_and_retry_requests() {
             false,
         ),
     ] {
-        let client = Client::new(config(&server, provider, mode))
-            .unwrap()
-            .with_cache(1);
+        let client = test_client(&server, provider, mode).with_cache(1);
         let mut req = Request::new("Renée")
             .max_retries(1)
             .option("tool_choice", choice.clone());
@@ -1290,7 +1290,7 @@ fn saved_gemini_generate_content_still_decodes_and_accounts_for_usage() {
 #[tokio::test]
 async fn gemini_stream_requires_the_selected_step_and_interaction_to_finish() {
     let mut server = Server::new_async().await;
-    let client = Client::new(config(&server, Provider::Google, Mode::Tools)).unwrap();
+    let client = test_client(&server, Provider::Google, Mode::Tools);
     let prefix = frame(
         &json!({"event_type":"step.start","index":1,"step":{"type":"function_call","name":"Person","arguments":{}}}),
     ) + &frame(
