@@ -31,20 +31,23 @@ impl SseDecoder {
             }
             return Ok(self.end_event().then_some(&self.event));
         };
-        while let Some((&byte, rest)) = bytes.split_first() {
-            *bytes = rest;
-            if std::mem::take(&mut self.after_cr) && byte == b'\n' {
+        while !bytes.is_empty() {
+            if std::mem::take(&mut self.after_cr) && bytes[0] == b'\n' {
+                *bytes = &bytes[1..];
                 continue;
             }
-            if byte == b'\r' || byte == b'\n' {
-                self.after_cr = byte == b'\r';
+            let end = memchr::memchr2(b'\r', b'\n', bytes).unwrap_or(bytes.len());
+            if self.line.len() + self.event.data.len() + end > MAX_BUFFER {
+                return Err(Error::Protocol("SSE event exceeds 16 MiB".into()));
+            }
+            self.line.extend_from_slice(&bytes[..end]);
+            *bytes = &bytes[end..];
+            if let Some((&ending, rest)) = bytes.split_first() {
+                *bytes = rest;
+                self.after_cr = ending == b'\r';
                 if self.end_line()? {
                     return Ok(Some(&self.event));
                 }
-            } else if self.line.len() + self.event.data.len() >= MAX_BUFFER {
-                return Err(Error::Protocol("SSE event exceeds 16 MiB".into()));
-            } else {
-                self.line.push(byte);
             }
         }
         Ok(None)
@@ -91,6 +94,23 @@ impl SseDecoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn data_and_unfinished_line_share_the_same_limit() {
+        let mut bytes = b"data:a\r\ndata:".to_vec();
+        // The first line contributes "a\n". The next line includes its prefix.
+        bytes.resize(8 + MAX_BUFFER - 2, b'x');
+        for cut in [0, 7, 8, bytes.len() - 1] {
+            let mut decoder = SseDecoder::default();
+            for chunk in [&bytes[..cut], &bytes[cut..]] {
+                assert!(decoder.read(&mut Some(chunk)).unwrap().is_none());
+            }
+            assert!(matches!(
+                decoder.read(&mut Some(b"x")),
+                Err(Error::Protocol(_))
+            ));
+        }
+    }
 
     #[test]
     fn arbitrary_byte_splits_and_mixed_line_endings() {
