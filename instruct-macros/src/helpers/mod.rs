@@ -35,38 +35,30 @@ pub fn library() -> Ident {
 }
 
 pub fn description(attrs: &[Attribute]) -> syn::Result<String> {
-    let mut descriptions = Vec::new();
-    let mut docs = Vec::new();
-    for attr in attrs {
-        if attr.path().is_ident("description") {
-            if let Meta::NameValue(nv) = &attr.meta {
-                if let Expr::Lit(ExprLit {
-                    lit: Lit::Str(value),
-                    ..
-                }) = &nv.value
-                {
-                    descriptions.push(value.value());
-                    continue;
-                }
-            }
-            descriptions.push(attr.parse_args::<LitStr>()?.value());
-        } else if attr.path().is_ident("doc") {
-            if let Meta::NameValue(nv) = &attr.meta {
-                if let Expr::Lit(ExprLit {
-                    lit: Lit::Str(value),
-                    ..
-                }) = &nv.value
-                {
-                    docs.push(value.value().trim().to_owned());
-                }
+    let explicit = attrs.iter().any(|a| a.path().is_ident("description"));
+    let key = if explicit { "description" } else { "doc" };
+    let mut parts = Vec::new();
+    for attr in attrs.iter().filter(|a| a.path().is_ident(key)) {
+        if let Meta::NameValue(nv) = &attr.meta {
+            if let Expr::Lit(ExprLit {
+                lit: Lit::Str(value),
+                ..
+            }) = &nv.value
+            {
+                let text = value.value();
+                parts.push(if explicit {
+                    text
+                } else {
+                    text.trim().to_owned()
+                });
+                continue;
             }
         }
+        if explicit {
+            parts.push(attr.parse_args::<LitStr>()?.value());
+        }
     }
-    if descriptions.is_empty() {
-        Ok(docs.join(" "))
-    } else {
-        Ok(descriptions.join(" "))
-    }
+    Ok(parts.join(" "))
 }
 
 pub fn walk_attributes(

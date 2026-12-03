@@ -242,8 +242,15 @@ impl<T: InstructMacro> InstructMacro for Vec<T> {
     }
 }
 
-macro_rules! list_slot {
+macro_rules! list_partial {
     () => {
+        type Partial = Vec<T::Partial>;
+        type Field = Option<Self::Partial>;
+
+        fn into_partial(self) -> Self::Partial {
+            self.into_iter().map(T::into_partial).collect()
+        }
+
         fn child_slot<'a>(partial: &'a mut Self::Partial, key: &str) -> Option<Slot<'a>>
         where
             Self: 'static,
@@ -254,12 +261,7 @@ macro_rules! list_slot {
 }
 
 impl<T: PartialModel> PartialModel for Vec<T> {
-    list_slot!();
-    type Partial = Vec<T::Partial>;
-    type Field = Option<Self::Partial>;
-    fn into_partial(self) -> Self::Partial {
-        self.into_iter().map(T::into_partial).collect()
-    }
+    list_partial!();
 }
 
 impl<T: InstructMacro, const N: usize> InstructMacro for [T; N] {
@@ -278,12 +280,7 @@ impl<T: InstructMacro, const N: usize> InstructMacro for [T; N] {
 }
 
 impl<T: PartialModel, const N: usize> PartialModel for [T; N] {
-    list_slot!();
-    type Partial = Vec<T::Partial>;
-    type Field = Option<Self::Partial>;
-    fn into_partial(self) -> Self::Partial {
-        self.into_iter().map(T::into_partial).collect()
-    }
+    list_partial!();
 }
 
 macro_rules! map {
@@ -346,12 +343,7 @@ macro_rules! set {
         }
 
         impl<T: PartialModel> PartialModel for $set<T> {
-            list_slot!();
-    type Partial = Vec<T::Partial>;
-            type Field = Option<Self::Partial>;
-            fn into_partial(self) -> Self::Partial {
-                self.into_iter().map(T::into_partial).collect()
-            }
+            list_partial!();
         }
     };
 }
