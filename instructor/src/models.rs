@@ -70,7 +70,11 @@ fn span(quote: &str, source: &str) -> Option<Range<usize>> {
     if quote.is_empty() || source.is_empty() {
         return None;
     }
-    if let Some(start) = source.find(quote) {
+    if source.starts_with(quote) {
+        return Some(0..quote.len());
+    }
+    // A nonempty UTF-8 needle cannot start on a continuation byte.
+    if let Some(start) = memchr::memmem::find(source.as_bytes(), quote.as_bytes()) {
         return Some(start..start + quote.len());
     }
     let pattern: Vec<_> = quote.chars().collect();
@@ -89,10 +93,10 @@ fn span(quote: &str, source: &str) -> Option<Range<usize>> {
         for _ in 0..=limit {
             let tail = pieces.as_str();
             pieces.nth(pattern.len() / (limit + 1) - 1);
-            let piece = &tail[..tail.len() - pieces.as_str().len()];
-            if let Some(i) = source.find(piece) {
+            let piece = &tail.as_bytes()[..tail.len() - pieces.as_str().len()];
+            if let Some(i) = memchr::memmem::find(source.as_bytes(), piece) {
                 left = left.min(i);
-                right = right.max(source.rfind(piece)? + piece.len());
+                right = right.max(memchr::memmem::rfind(source.as_bytes(), piece)? + piece.len());
                 if left <= radius && source.len() - right <= radius {
                     break;
                 }

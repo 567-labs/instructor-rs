@@ -27,6 +27,8 @@ fi
     --rounds 6 --target-ms 10 --output /tmp/instructor-timings.json
 ```
 
+The lockfile on this branch lists `memchr` as a direct dependency. No package versions changed. Use the pinned checkout above for the original lockfile and its recorded hash.
+
 The driver uses the existing workspace lockfile with `--locked` when present. Compare its hash to the recorded hash to check for dependency changes. If your HTTP proxy configuration requires SOCKS support, add it to the reference environment with `uv pip install --python "$ref_dir/.venv/bin/python" 'httpx[socks]==0.28.1'`. The worker verifies that its imported Instructor package comes from `--python-repo`. The reference commit matters because the isolated benchmarks call internal Python functions used by the public clients.
 
 `--smoke` checks 61 cases, including eight Responses cases for OpenRouter and Mistral using the same compatible transport as OpenAI. The timed run covers 53 cases, prints a Markdown table and can save a JSON report with individual samples and the build environment. Increase `--target-ms` for longer batches. Use an even number of rounds to balance execution order.

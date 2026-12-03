@@ -22,6 +22,7 @@ base64 = "0.22"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 jiter = "0.19"
 lru = "0.16"
+memchr = "2"
 minijinja = "2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "multipart", "blocking", "rustls-tls"] }
 tempfile = "3"

@@ -670,6 +670,7 @@ dependencies = [
  "instruct-macros-types",
  "jiter",
  "lru",
+ "memchr",
  "minijinja",
  "mockito",
  "openai-api-rs",
