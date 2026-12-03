@@ -154,7 +154,7 @@ fn fuzzy_spans_survive_unicode_padding_edits_and_leftmost_ties() {
     let cit = Citations {
         substring_quotes: vec![quote.into()],
     };
-    let padding = "雪🌷".repeat(32);
+    let padding = "雪🌷".repeat(64);
     for edits in 1..=6 {
         for (removed, replacement) in [(1, ""), (1, "🌷"), (0, "🌷")] {
             let mut text = quote.to_owned();
@@ -166,5 +166,23 @@ fn fuzzy_spans_survive_unicode_padding_edits_and_leftmost_ties() {
             let expected = (edits <= 5).then_some(padding.len()..padding.len() + text.len());
             assert_eq!(cit.get_spans(&source).next(), expected, "{text}");
         }
+    }
+}
+
+#[test]
+fn prefix_cutoff_never_turns_a_substitution_into_a_shorter_hit() {
+    let quote = "abcdefghijklmnopqrstuvwxyz";
+    let cit = Citations {
+        substring_quotes: vec![quote.into()],
+    };
+    let typo = quote.replace('z', "🌷");
+    for gap in 0..=100 {
+        let before = format!("abcd{}", "!".repeat(gap));
+        let source = format!("{before}{typo}{}abcd", "!".repeat(512));
+        let start = before.len();
+        assert_eq!(
+            cit.get_spans(&source).next(),
+            Some(start..start + typo.len())
+        );
     }
 }

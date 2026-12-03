@@ -74,7 +74,7 @@ fn span(quote: &str, source: &str) -> Option<Range<usize>> {
         return Some(start..start + quote.len());
     }
     let pattern: Vec<_> = quote.chars().collect();
-    let mut limit = 5.min(pattern.len() / 3);
+    let limit = 5.min(pattern.len() / 3);
     if limit == 0 || pattern.len() > source.len() + limit {
         return None;
     }
@@ -110,14 +110,44 @@ fn span(quote: &str, source: &str) -> Option<Range<usize>> {
         }
     }
 
+    // Repeated passages can spread the seeds over the whole document.
+    // Exact search already failed: one edit is optimal. Accept a prefix
+    // result only if every earlier or tied one-edit span fits inside it.
+    if window.len() / 8 > radius {
+        let mut end = window.start + 2 * radius;
+        while !source.is_char_boundary(end) {
+            end += 1;
+        }
+        if let Some(hit) = align(&pattern, source, window.start..end, 1) {
+            if end - hit.start >= quote.len() + 4 {
+                return Some(hit);
+            }
+        }
+    }
+    align(&pattern, source, window, limit)
+}
+
+fn align(
+    pattern: &[char],
+    source: &str,
+    window: Range<usize>,
+    mut limit: usize,
+) -> Option<Range<usize>> {
     // Align suffixes backwards. On ties prefer the leftmost start,
     // then substitution, insertion, deletion in that order.
     let mut row: Vec<_> = (0..=pattern.len()).rev().map(|n| (n, window.end)).collect();
     let mut best = None;
+    let mut first = pattern.len().saturating_sub(limit);
     for (offset, ch) in source[window.clone()].char_indices().rev() {
         let start = window.start + offset;
         let mut diagonal = std::mem::replace(&mut row[pattern.len()], (0, start));
-        for i in (0..pattern.len()).rev() {
+        // Advancing one source scalar extends a reachable suffix by at
+        // most one. Cells farther left cannot contribute within the budget.
+        if first > 0 {
+            first -= 1;
+            row[first].0 = limit + 1;
+        }
+        for i in (first..pattern.len()).rev() {
             let insert = row[i];
             let delete = row[i + 1];
             let gap = if insert.0 <= delete.0 { insert } else { delete };
@@ -129,7 +159,10 @@ fn span(quote: &str, source: &str) -> Option<Range<usize>> {
             };
             diagonal = insert;
         }
-        if row[0].0 <= limit {
+        while row[first].0 > limit {
+            first += 1;
+        }
+        if first == 0 {
             best = Some(start..row[0].1);
             limit = row[0].0;
         }
