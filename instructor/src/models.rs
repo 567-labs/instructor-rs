@@ -66,29 +66,6 @@ impl Citations {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Alignment {
-    edits: usize,
-    end: usize,
-}
-
-impl Alignment {
-    fn cost(self, edits: usize) -> Self {
-        Self {
-            edits: self.edits + edits,
-            ..self
-        }
-    }
-
-    fn prefer(self, other: Self) -> Self {
-        if self.edits <= other.edits {
-            self
-        } else {
-            other
-        }
-    }
-}
-
 fn span(quote: &str, source: &str) -> Option<Range<usize>> {
     if quote.is_empty() || source.is_empty() {
         return None;
@@ -98,37 +75,63 @@ fn span(quote: &str, source: &str) -> Option<Range<usize>> {
     }
     let pattern: Vec<_> = quote.chars().collect();
     let mut limit = 5.min(pattern.len() / 3);
-    if limit == 0 || pattern.len() > source.len().saturating_add(limit) {
+    if limit == 0 || pattern.len() > source.len() + limit {
         return None;
     }
-    // Semi-global Levenshtein alignment in Unicode scalar values. A cell
-    // stores the edits and end offset to align a pattern suffix at the
-    // current source offset. Walk back to prefer the leftmost best match.
-    let mut row: Vec<_> = (0..=pattern.len())
-        .map(|i| Alignment {
-            edits: pattern.len() - i,
-            end: source.len(),
-        })
-        .collect();
+
+    // At most k edits can damage k disjoint pieces. Every match contains
+    // one intact piece and spans at most quote.len() + 4*k UTF-8 bytes.
+    let radius = quote.len() + 4 * limit;
+    let mut window = 0..source.len();
+    if pattern.len() >= 12 && source.len() / 2 > radius {
+        let (mut left, mut right) = (source.len(), 0);
+        let mut pieces = quote.chars();
+        for _ in 0..=limit {
+            let tail = pieces.as_str();
+            pieces.nth(pattern.len() / (limit + 1) - 1);
+            let piece = &tail[..tail.len() - pieces.as_str().len()];
+            if let Some(i) = source.find(piece) {
+                left = left.min(i);
+                right = right.max(source.rfind(piece)? + piece.len());
+                if left <= radius && source.len() - right <= radius {
+                    break;
+                }
+            }
+        }
+        if right == 0 {
+            return None;
+        }
+        window = left.saturating_sub(radius)..right.saturating_add(radius).min(source.len());
+        while !source.is_char_boundary(window.start) {
+            window.start -= 1;
+        }
+        while !source.is_char_boundary(window.end) {
+            window.end += 1;
+        }
+    }
+
+    // Align suffixes backwards. On ties prefer the leftmost start,
+    // then substitution, insertion, deletion in that order.
+    let mut row: Vec<_> = (0..=pattern.len()).rev().map(|n| (n, window.end)).collect();
     let mut best = None;
-    for (start, ch) in source.char_indices().rev() {
-        let mut diagonal = row[pattern.len()];
-        row[pattern.len()] = Alignment {
-            edits: 0,
-            end: start,
-        };
+    for (offset, ch) in source[window.clone()].char_indices().rev() {
+        let start = window.start + offset;
+        let mut diagonal = std::mem::replace(&mut row[pattern.len()], (0, start));
         for i in (0..pattern.len()).rev() {
             let insert = row[i];
             let delete = row[i + 1];
-            row[i] = diagonal
-                .cost(usize::from(pattern[i] != ch))
-                .prefer(insert.cost(1))
-                .prefer(delete.cost(1));
+            let gap = if insert.0 <= delete.0 { insert } else { delete };
+            diagonal.0 += usize::from(pattern[i] != ch);
+            row[i] = if diagonal.0 <= gap.0 + 1 {
+                diagonal
+            } else {
+                (gap.0 + 1, gap.1)
+            };
             diagonal = insert;
         }
-        if row[0].edits <= limit {
-            best = Some(start..row[0].end);
-            limit = row[0].edits;
+        if row[0].0 <= limit {
+            best = Some(start..row[0].1);
+            limit = row[0].0;
         }
     }
     best

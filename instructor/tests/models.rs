@@ -147,3 +147,24 @@ fn spans_index_utf8_text_and_prefer_exact_matches() {
     let spans: Vec<_> = cit.get_spans(source).map(|s| &source[s]).collect();
     assert_eq!(spans, ["cafe", "最初は東京"]);
 }
+
+#[test]
+fn fuzzy_spans_survive_unicode_padding_edits_and_leftmost_ties() {
+    let quote = "abcdefghijklmnopqrstuvwxyz";
+    let cit = Citations {
+        substring_quotes: vec![quote.into()],
+    };
+    let padding = "雪🌷".repeat(32);
+    for edits in 1..=6 {
+        for (removed, replacement) in [(1, ""), (1, "🌷"), (0, "🌷")] {
+            let mut text = quote.to_owned();
+            for i in (0..edits).rev() {
+                let pos = 2 + 4 * i;
+                text.replace_range(pos..pos + removed, replacement);
+            }
+            let source = format!("{padding}{text}{padding}{text}{padding}");
+            let expected = (edits <= 5).then_some(padding.len()..padding.len() + text.len());
+            assert_eq!(cit.get_spans(&source).next(), expected, "{text}");
+        }
+    }
+}
